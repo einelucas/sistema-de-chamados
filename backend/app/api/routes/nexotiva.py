@@ -60,7 +60,7 @@ def serialize(row):
     r, link = row
     return {"id": r.id, "title": r.title, "description": r.description, "status": r.status.value,
             "priority": r.priority.value, "category": r.category.value, "module_name": link.module_name,
-            "created_at": r.created_at, "updated_at": r.updated_at}
+            "created_at": r.created_at, "updated_at": r.updated_at, "due_at": r.sla_resolution_due_at, "sla_response_due_at": r.sla_response_due_at, "sla_resolution_due_at": r.sla_resolution_due_at, "first_response_at": r.first_response_at}
 
 @router.get("")
 def list_tickets(response: Response, company_id: UUID | Literal["account"], user_id: UUID,
@@ -237,7 +237,7 @@ def create_ticket(body: TicketInput, response: Response, db: Session = Depends(g
         raise HTTPException(409, "Identidade de integração incompatível")
     try:
         r = Request(title=body.title, description=body.description, category=body.category,
-                    priority=body.priority, status=RequestStatus.ABERTA, requester_id=actor.id)
+                    priority=RequestPriority.NAO_CLASSIFICADA, status=RequestStatus.ABERTA, requester_id=actor.id)
         db.add(r)
         db.flush()
         link = NexotivaTicket(request_id=r.id, company_id=cid, company_name=body.company_name,
