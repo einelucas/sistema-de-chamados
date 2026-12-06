@@ -20,6 +20,7 @@ from app.schemas.request import (
 )
 from app.services.history_service import HistoryService
 from app.services.sla_service import SlaService
+from app.services.nexotiva_catalog import service_code
 from app.models.service_desk import Notification, Team, TeamMember
 from sqlalchemy import select
 
@@ -168,7 +169,7 @@ class RequestService:
             request.completed_at = None
         sla = SlaService(self.db)
         if payload.status == RequestStatus.AGUARDANDO:
-            request.waiting_reason = payload.reason
+            request.waiting_reason = payload.reason[:200] if payload.reason else None
             sla.pause(request, now)
         else:
             if previous == RequestStatus.AGUARDANDO:
@@ -196,13 +197,8 @@ class RequestService:
         if link and payload.priority.value == 'NAO_CLASSIFICADA':
             raise ConflictError('Selecione uma criticidade válida')
         request.priority = payload.priority
-        if link and request.description.startswith('Serviço: NX.002 — '):
-            old_response = request.sla_response_due_at
+        if link and service_code(request.description) == "NX.002":
             SlaService(self.db).apply(request)
-            if old_response is not None:
-                request.sla_response_due_at = old_response
-            if request.sla_resolution_due_at and request.sla_paused_seconds:
-                request.sla_resolution_due_at += timedelta(seconds=request.sla_paused_seconds)
         request = self.repo.update(request)
         self.history.log(
             request.id,

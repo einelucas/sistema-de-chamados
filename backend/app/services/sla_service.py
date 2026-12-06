@@ -8,29 +8,51 @@ from sqlalchemy.orm import Session
 from app.models.nexotiva_ticket import NexotivaTicket
 from app.models.request import Request
 from app.models.service_desk import SlaPolicy
+from app.services.nexotiva_catalog import service_code
 
 
 def add_business_minutes(start: datetime, minutes: int, policy: SlaPolicy) -> datetime:
     """Add minutes inside the policy's local work window and return a UTC deadline."""
     local_timezone = ZoneInfo(policy.timezone or "America/Campo_Grande")
-    current = start.astimezone(local_timezone).replace(second=0, microsecond=0)
-    remaining = max(0, minutes)
+    current = as_utc(start).astimezone(local_timezone)
+    remaining = max(0, minutes * 60)
     weekdays = {int(day) for day in policy.weekdays.split(",") if day.strip().isdigit()}
+    if not weekdays or not 0 <= policy.business_start_hour < policy.business_end_hour <= 24:
+        raise ValueError("Calendário de SLA inválido")
     while remaining:
         if current.weekday() not in weekdays or (policy.business_end_hour < 24 and current.hour >= policy.business_end_hour):
-            current = (current + timedelta(days=1)).replace(hour=policy.business_start_hour, minute=0)
+            current = (current + timedelta(days=1)).replace(hour=policy.business_start_hour, minute=0, second=0, microsecond=0)
             continue
         if current.hour < policy.business_start_hour:
-            current = current.replace(hour=policy.business_start_hour, minute=0)
-        end = (current + timedelta(days=1)).replace(hour=0, minute=0) if policy.business_end_hour == 24 else current.replace(hour=policy.business_end_hour, minute=0)
-        available = max(0, int((end - current).total_seconds() // 60))
+            current = current.replace(hour=policy.business_start_hour, minute=0, second=0, microsecond=0)
+        end = (current + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0) if policy.business_end_hour == 24 else current.replace(hour=policy.business_end_hour, minute=0, second=0, microsecond=0)
+        available = max(0, (end - current).total_seconds())
         if available == 0:
-            current = (current + timedelta(days=1)).replace(hour=policy.business_start_hour, minute=0)
+            current = (current + timedelta(days=1)).replace(hour=policy.business_start_hour, minute=0, second=0, microsecond=0)
             continue
         step = min(remaining, available)
-        current += timedelta(minutes=step)
+        current += timedelta(seconds=step)
         remaining -= step
     return current.astimezone(timezone.utc)
+
+
+def as_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
+def business_seconds_between(start: datetime, end: datetime, policy: SlaPolicy) -> int:
+    zone = ZoneInfo(policy.timezone or "America/Campo_Grande")
+    start, end = as_utc(start).astimezone(zone), as_utc(end).astimezone(zone)
+    weekdays = {int(day) for day in policy.weekdays.split(",") if day.strip().isdigit()}
+    day = start.replace(hour=0, minute=0, second=0, microsecond=0)
+    total = 0.0
+    while day < end:
+        if day.weekday() in weekdays:
+            opening = day + timedelta(hours=policy.business_start_hour)
+            closing = day + timedelta(hours=policy.business_end_hour)
+            total += max(0, (min(end, closing) - max(start, opening)).total_seconds())
+        day += timedelta(days=1)
+    return int(total)
 
 
 class SlaService:
@@ -41,21 +63,22 @@ class SlaService:
         link = self.db.get(NexotivaTicket, request.id)
         company_id = link.company_id if link else None
         policies = list(self.db.scalars(select(SlaPolicy).where(SlaPolicy.is_active.is_(True))))
-        code = request.description.split(" — ", 1)[0].removeprefix("Serviço: ") if link and request.description.startswith("Serviço: NX.") else None
+        code = service_code(request.description) if link else None
         matches = [p for p in policies if (p.service_code is None or p.service_code == code) and (p.priority is None or p.priority == request.priority.value) and (p.category is None or p.category == request.category.value) and (p.company_id is None or p.company_id == company_id)]
-        matches.sort(key=lambda p: (p.service_code is not None, sum(value is not None for value in (p.company_id, p.category, p.priority))), reverse=True)
+        matches.sort(key=lambda p: (p.service_code is not None, p.priority is not None, p.company_id is not None, p.category is not None, -p.id), reverse=True)
         return matches[0] if matches else None
 
     def apply(self, request: Request, now: datetime | None = None) -> None:
         policy = self.select_policy(request)
         if not policy:
             return
-        start = now or request.created_at or datetime.now(timezone.utc)
+        start = request.created_at or now or datetime.now(timezone.utc)
         if start.tzinfo is None:
             start = start.replace(tzinfo=timezone.utc)
         request.sla_policy_id = policy.id
-        request.sla_response_due_at = add_business_minutes(start, policy.response_minutes, policy)
-        request.sla_resolution_due_at = add_business_minutes(start, policy.resolution_minutes, policy)
+        if request.first_response_at is None or request.sla_response_due_at is None:
+            request.sla_response_due_at = add_business_minutes(start, policy.response_minutes, policy)
+        request.sla_resolution_due_at = add_business_minutes(start, policy.resolution_minutes + (request.sla_paused_seconds or 0) / 60, policy)
 
     @staticmethod
     def state(request: Request, now: datetime | None = None) -> str:
@@ -71,6 +94,12 @@ class SlaService:
             return "MET" if not due or (completed_at and completed_at <= due) else "BREACHED"
         if not due:
             return "NO_POLICY"
+        response_due = utc(request.sla_response_due_at)
+        first_response = utc(request.first_response_at)
+        if response_due and (first_response or now) > response_due:
+            return "BREACHED"
+        if request.sla_paused_at is not None:
+            now = utc(request.sla_paused_at) or now
         if due <= now:
             return "BREACHED"
         created_at = utc(request.created_at) or now
@@ -85,16 +114,10 @@ class SlaService:
     def resume(self, request: Request, now: datetime) -> None:
         if request.sla_paused_at is None:
             return
-        paused_at = request.sla_paused_at
-        if now.tzinfo is not None and paused_at.tzinfo is None:
-            paused_at = paused_at.replace(tzinfo=timezone.utc)
-        elif now.tzinfo is None and paused_at.tzinfo is not None:
-            now = now.replace(tzinfo=timezone.utc)
-        seconds = max(0, int((now - paused_at).total_seconds()))
-        request.sla_paused_seconds += seconds
-        delay = timedelta(seconds=seconds)
-        if request.sla_response_due_at and not request.first_response_at:
-            request.sla_response_due_at += delay
-        if request.sla_resolution_due_at:
-            request.sla_resolution_due_at += delay
+        policy = self.db.get(SlaPolicy, request.sla_policy_id) if request.sla_policy_id else None
+        if policy:
+            seconds = business_seconds_between(request.sla_paused_at, now, policy)
+            request.sla_paused_seconds = (request.sla_paused_seconds or 0) + seconds
+            if request.sla_resolution_due_at and seconds:
+                request.sla_resolution_due_at = add_business_minutes(request.sla_resolution_due_at, seconds / 60, policy)
         request.sla_paused_at = None

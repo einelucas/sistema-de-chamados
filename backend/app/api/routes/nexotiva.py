@@ -25,6 +25,8 @@ from app.models.nexotiva_ticket import NexotivaTicket
 from app.models.request import Request
 from app.models.user import User
 from app.services.sla_service import SlaService
+from app.services.nexotiva_catalog import SERVICES, service_code, operational_impact
+from app.services.attachment_service import valid_file_signature
 
 def integration_auth(authorization: str | None = Header(default=None)):
     key = settings.NEXOTIVA_INTEGRATION_TOKEN
@@ -60,7 +62,9 @@ def serialize(row):
     r, link = row
     return {"id": r.id, "title": r.title, "description": r.description, "status": r.status.value,
             "priority": r.priority.value, "category": r.category.value, "module_name": link.module_name,
-            "created_at": r.created_at, "updated_at": r.updated_at, "due_at": r.sla_resolution_due_at, "sla_response_due_at": r.sla_response_due_at, "sla_resolution_due_at": r.sla_resolution_due_at, "first_response_at": r.first_response_at}
+            "service_code": service_code(r.description), "service_name": SERVICES.get(service_code(r.description)),
+            "operational_impact": operational_impact(r.description), "assignee_name": r.assignee.name if r.assignee else None,
+            "completed_at": r.completed_at, "created_at": r.created_at, "updated_at": r.updated_at, "due_at": r.sla_resolution_due_at, "sla_response_due_at": r.sla_response_due_at, "sla_resolution_due_at": r.sla_resolution_due_at, "first_response_at": r.first_response_at}
 
 @router.get("")
 def list_tickets(response: Response, company_id: UUID | Literal["account"], user_id: UUID,
@@ -105,8 +109,11 @@ def replay(row, body):
         raise HTTPException(409, "Identificador já utilizado com dados diferentes")
     return serialize(row)
 
-def ticket_or_404(db, cid, uid, ticket_id):
-    row=db.execute(scoped(str(cid),str(uid)).where(Request.id==ticket_id)).one_or_none()
+def ticket_or_404(db, cid, uid, ticket_id, *, lock=False):
+    stmt = scoped(str(cid),str(uid)).where(Request.id==ticket_id)
+    if lock:
+        stmt = stmt.with_for_update(of=Request)
+    row=db.execute(stmt).one_or_none()
     if row is None: raise HTTPException(404,"Chamado não encontrado")
     return row
 
@@ -129,7 +136,7 @@ def get_replies(ticket_id:int,response:Response,company_id:UUID|Literal["account
 @router.post("/{ticket_id}/comments",status_code=201)
 def post_reply(ticket_id:int,body:ReplyInput,response:Response,company_id:UUID|Literal["account"],user_id:UUID,db:Session=Depends(get_db)):
     response.headers["Cache-Control"]="no-store"
-    r,_=ticket_or_404(db,company_id,user_id,ticket_id)
+    r,_=ticket_or_404(db,company_id,user_id,ticket_id,lock=True)
     nonce=str(body.client_request_id)
     def existing():
         return db.scalar(select(Comment).where(Comment.request_id==r.id,Comment.client_request_id==nonce))
@@ -145,6 +152,12 @@ def post_reply(ticket_id:int,body:ReplyInput,response:Response,company_id:UUID|L
         c=Comment(request_id=r.id,author_id=r.requester_id,content=body.content,public_reply=True,client_request_id=nonce)
         db.add(c)
         db.add(RequestHistory(request_id=r.id,user_id=r.requester_id,action=HistoryAction.COMENTARIO_ADICIONADO))
+        if r.status == RequestStatus.AGUARDANDO and r.sla_paused_at is not None:
+            from datetime import datetime, timezone
+            SlaService(db).resume(r, datetime.now(timezone.utc))
+            r.status = RequestStatus.EM_ANDAMENTO
+            r.waiting_reason = None
+            db.add(RequestHistory(request_id=r.id,user_id=r.requester_id,action=HistoryAction.ALTERACAO_STATUS,previous_value="AGUARDANDO",new_value="EM_ANDAMENTO"))
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -189,6 +202,7 @@ def upload_shared_file(ticket_id:int,body:SharedFileInput,response:Response,comp
     try: data=base64.b64decode(body.content_base64,validate=True)
     except (ValueError,binascii.Error):raise HTTPException(422,"Arquivo inválido")
     if not data or len(data)>min(settings.MAX_UPLOAD_SIZE,MAX_SHARED_BYTES):raise HTTPException(422,"Arquivo excede o limite")
+    if not valid_file_signature(extension, data):raise HTTPException(422,"Conteúdo incompatível com o tipo de arquivo")
     nonce=str(body.client_request_id)
     def existing():
         return db.scalar(select(Attachment).where(Attachment.request_id==r.id,Attachment.client_request_id==nonce))
@@ -213,6 +227,8 @@ def upload_shared_file(ticket_id:int,body:SharedFileInput,response:Response,comp
 @router.post("", status_code=201)
 def create_ticket(body: TicketInput, response: Response, db: Session = Depends(get_db)):
     response.headers["Cache-Control"] = "no-store"
+    if service_code(body.description) == "NX.002" and operational_impact(body.description) is None:
+        raise HTTPException(422, "Informe o impacto operacional")
     cid, uid, nonce = str(body.company_id), str(body.user_id), str(body.client_request_id)
     def existing():
         return db.execute(select(Request,NexotivaTicket).join(NexotivaTicket,NexotivaTicket.request_id==Request.id).where(NexotivaTicket.company_id==cid,NexotivaTicket.user_id==uid,NexotivaTicket.client_request_id==nonce)).one_or_none()
@@ -252,6 +268,6 @@ def create_ticket(body: TicketInput, response: Response, db: Session = Depends(g
         db.rollback()
         old = existing()
         if old:
-            return serialize(old)
+            return replay(old, body)
         raise
     return serialize((r, link))
