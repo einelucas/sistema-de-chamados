@@ -3,14 +3,24 @@ import { PRIORITY_LABELS, STATUS_LABELS } from '~/types/request'
 import type { RequestItem, RequestPriority, RequestStatus } from '~/types/request'
 import type { User } from '~/types/user'
 
-const props = defineProps<{ request: RequestItem; assignableUsers: User[] }>()
+const props = defineProps<{ request: RequestItem; assignableUsers: User[]; teams?:{id:number;name:string;member_ids:number[]}[] }>()
 const emit = defineEmits<{
   'change-status': [status: RequestStatus]
   'change-priority': [priority: RequestPriority]
   'change-assignee': [assigneeId: number | null]
+  'change-team': [teamId:number|null]
+  'change-status-with-reason':[status:RequestStatus,reason:string]
 }>()
 
 const { isAnalystOrAdmin } = useAuth()
+const reason=ref('')
+const transitions:Record<RequestStatus,RequestStatus[]>={ABERTA:['EM_ANDAMENTO','AGUARDANDO','CANCELADA'],EM_ANDAMENTO:['AGUARDANDO','CONCLUIDA','CANCELADA','ABERTA'],AGUARDANDO:['EM_ANDAMENTO','CANCELADA','ABERTA'],CONCLUIDA:['ABERTA'],CANCELADA:['ABERTA']}
+const statusItems=computed(()=>[props.request.status,...transitions[props.request.status]].map(value=>({value,title:STATUS_LABELS[value]})))
+const selectedStatus=ref<RequestStatus>(props.request.status)
+watch(()=>props.request.status,value=>{selectedStatus.value=value;reason.value=''})
+function status(value:RequestStatus){selectedStatus.value=value;if(['AGUARDANDO','CANCELADA'].includes(value))return;emit('change-status',value)}
+function confirmReason(){if(!reason.value.trim())return;emit('change-status-with-reason',selectedStatus.value,reason.value.trim())}
+const filteredUsers=computed(()=>props.request.team?.id?props.assignableUsers.filter(u=>props.teams?.find(t=>t.id===props.request.team?.id)?.member_ids.includes(u.id)):props.assignableUsers)
 
 </script>
 
@@ -21,11 +31,13 @@ const { isAnalystOrAdmin } = useAuth()
       <div><h3>Gerenciar solicitação</h3><p>Atualize o andamento e a responsabilidade.</p></div>
     </div>
 
-    <VSelect label="Status" :items="Object.entries(STATUS_LABELS).map(([value,title])=>({value,title}))" :model-value="request.status" :disabled="!isAnalystOrAdmin" @update:model-value="emit('change-status',$event as RequestStatus)" class="mb-4"/>
+    <VSelect label="Status" :items="statusItems" :model-value="selectedStatus" :disabled="!isAnalystOrAdmin" class="mb-2" @update:model-value="status($event as RequestStatus)"/>
+    <div v-if="selectedStatus!==request.status&&['AGUARDANDO','CANCELADA'].includes(selectedStatus)" class="reason-box"><VTextarea v-model="reason" :label="selectedStatus==='AGUARDANDO'?'Motivo da espera':'Motivo do cancelamento'" rows="2" maxlength="500" hide-details/><VBtn color="primary" variant="flat" size="small" :disabled="!reason.trim()" @click="confirmReason">Confirmar alteração</VBtn></div>
 
-    <VSelect label="Prioridade" :items="Object.entries(PRIORITY_LABELS).map(([value,title])=>({value,title}))" :model-value="request.priority" :disabled="!isAnalystOrAdmin" @update:model-value="emit('change-priority',$event as RequestPriority)" class="mb-4"/>
+    <VSelect label="Prioridade" :items="Object.entries(PRIORITY_LABELS).map(([value,title])=>({value,title}))" :model-value="request.priority" :disabled="!isAnalystOrAdmin" class="mb-4" @update:model-value="emit('change-priority',$event as RequestPriority)"/>
 
-    <VAutocomplete label="Responsável" :items="[{title:'Não atribuído',value:0},...assignableUsers.map(u=>({title:u.name,value:u.id}))]" :model-value="request.assignee?.id??0" :disabled="!isAnalystOrAdmin" @update:model-value="emit('change-assignee',$event||null)" :menu-props="{contentClass:'hub-searchable-select-menu'}" class="mb-4"/>
+    <VAutocomplete v-if="teams?.length" label="Equipe" :items="[{title:'Sem equipe',value:0},...teams.map(t=>({title:t.name,value:t.id}))]" :model-value="request.team?.id??0" :disabled="!isAnalystOrAdmin" class="mb-4" @update:model-value="emit('change-team',$event||null)"/>
+    <VAutocomplete label="Responsável" :items="[{title:'Não atribuído',value:0},...filteredUsers.map(u=>({title:u.name,value:u.id}))]" :model-value="request.assignee?.id??0" :disabled="!isAnalystOrAdmin" :menu-props="{contentClass:'hub-searchable-select-menu'}" class="mb-4" @update:model-value="emit('change-assignee',$event||null)"/>
 
     <p v-if="!isAnalystOrAdmin" class="hint">
       <UiIcon name="shield" :size="15" /> Apenas analistas e administradores podem alterar estes campos.
@@ -76,4 +88,5 @@ const { isAnalystOrAdmin } = useAuth()
   font-size: 0.64rem;
   line-height: 1.45;
 }
+.reason-box{display:grid;gap:8px;margin:-2px 0 16px;padding:10px;background:var(--color-warning-light);border:1px solid color-mix(in srgb,var(--color-warning) 25%,transparent);border-radius:11px}.reason-box .v-btn{justify-self:end}
 </style>

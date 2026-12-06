@@ -24,6 +24,7 @@ from app.models.attachment import Attachment
 from app.models.nexotiva_ticket import NexotivaTicket
 from app.models.request import Request
 from app.models.user import User
+from app.services.sla_service import SlaService
 
 def integration_auth(authorization: str | None = Header(default=None)):
     key = settings.NEXOTIVA_INTEGRATION_TOKEN
@@ -243,6 +244,8 @@ def create_ticket(body: TicketInput, response: Response, db: Session = Depends(g
                              user_id=uid, user_name=body.user_name, user_email=body.user_email,
                              module_slug=body.module_slug, module_name=body.module_name, client_request_id=nonce, payload_hash=fingerprint(body))
         db.add(link)
+        db.flush()
+        SlaService(db).apply(r)
         db.add(RequestHistory(request_id=r.id, user_id=actor.id, action=HistoryAction.CRIACAO, new_value=r.title))
         db.commit()
     except IntegrityError:

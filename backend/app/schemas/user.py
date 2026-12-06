@@ -15,7 +15,7 @@ class UserBase(BaseModel):
 
 
 class UserCreate(UserBase):
-    password: str = Field(min_length=6, max_length=100)
+    password: str = Field(min_length=12, max_length=72)
     role: UserRole = UserRole.USER
 
 
@@ -27,7 +27,7 @@ class UserUpdate(BaseModel):
 
 
 class UserPasswordReset(BaseModel):
-    new_password: str = Field(min_length=6, max_length=100)
+    new_password: str = Field(min_length=12, max_length=72)
 
 
 class ThemePreferenceUpdate(BaseModel):

@@ -32,9 +32,20 @@ class Request(Base):
 
     requester_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
     assignee_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    team_id: Mapped[int | None] = mapped_column(ForeignKey("teams.id", ondelete="SET NULL"), nullable=True, index=True)
 
     due_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    first_response_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    first_resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sla_response_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    sla_resolution_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    sla_paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sla_paused_seconds: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"), nullable=False)
+    sla_policy_id: Mapped[int | None] = mapped_column(ForeignKey("sla_policies.id", ondelete="SET NULL"), nullable=True)
+    reopened_count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"), nullable=False)
+    waiting_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    cancellation_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     is_deleted: Mapped[bool] = mapped_column(default=False, nullable=False)
 
@@ -46,9 +57,16 @@ class Request(Base):
     nexotiva = relationship('NexotivaTicket', uselist=False, lazy='selectin')
     requester = relationship("User", back_populates="requests_created", foreign_keys=[requester_id])
     assignee = relationship("User", back_populates="requests_assigned", foreign_keys=[assignee_id])
+    team = relationship("Team")
+    sla_policy = relationship("SlaPolicy")
     comments = relationship("Comment", back_populates="request", cascade="all, delete-orphan")
     history_entries = relationship(
         "RequestHistory", back_populates="request", cascade="all, delete-orphan",
         order_by="RequestHistory.created_at.desc()",
     )
     attachments = relationship("Attachment", back_populates="request", cascade="all, delete-orphan")
+
+    @property
+    def sla_state(self) -> str:
+        from app.services.sla_service import SlaService
+        return SlaService.state(self)

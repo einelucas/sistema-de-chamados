@@ -3,7 +3,7 @@
 Sistema interno de gerenciamento de solicitações (chamados), construído como projeto de referência
 para novos sistemas internos da equipe. Permite registrar, acompanhar, atualizar e concluir
 solicitações feitas por usuários internos, com controle de acesso por papel, comentários,
-histórico de alterações, anexos e um dashboard com indicadores.
+histórico de alterações, anexos, equipes de atendimento, SLA e um dashboard com indicadores.
 
 ## Sumário
 
@@ -169,16 +169,16 @@ O frontend ficará disponível em `http://localhost:3000`.
 Antes de enviar alterações, valide o projeto do mesmo jeito que o CI faria:
 
 ```bash
-npm run typecheck   # checagem de tipos TypeScript/Vue, sem erros
-npm run build        # build de producao, gera .output/
+npm run check        # lint, tipos, build de produção e smoke test do gateway
 ```
 
 ## Migrations e seed
 
-- As migrations ficam em `backend/alembic/versions/`:
-  - `0001_initial.py` cria todas as tabelas, enums, índices e chaves estrangeiras.
-  - `0002_add_exclusao_history_action.py` adiciona o valor `EXCLUSAO` ao enum `history_action`,
-    usado para registrar no histórico quando uma solicitação é excluída (logicamente).
+- As migrations ficam em `backend/alembic/versions/`. A `0001` cria a estrutura inicial e as
+  migrations `0002` a `0007` evoluem histórico, preferências, integração Nexotiva, segurança,
+  sincronização e primeiro acesso. A `0008_service_desk_operations.py` adiciona equipes,
+  políticas e contadores de SLA, notificações, auditoria administrativa, solicitações de
+  redefinição de senha e retentativas duráveis de webhook.
 - Ambas foram validadas em um PostgreSQL 16 limpo com o ciclo completo
   `alembic upgrade head` → `alembic downgrade base` → `alembic upgrade head`, executado
   múltiplas vezes sem erro.
@@ -214,7 +214,8 @@ CRUD de solicitações, transições de status válidas e inválidas, exclusão 
 histórico, permissões por papel (ADMIN/ANALYST/USER), propriedade de registro (um usuário não
 acessa solicitação de outro), proteção do último administrador e autoexclusão, upload/download de
 anexos (tipo inválido, tamanho excedido, acesso não autorizado, nome de arquivo malicioso),
-escopo do dashboard por papel, e validação de configuração insegura em produção.
+escopo do dashboard por papel, cálculo de SLA em horário útil, equipes, aplicação automática de
+políticas, recuperação de senha não enumerável e validação de configuração insegura em produção.
 
 Adicionalmente, há testes de **integração com um PostgreSQL real**
 (`tests/test_integration_postgres.py`) que validam o ciclo de migrations, os enums nativos e as
@@ -339,6 +340,13 @@ comportamento.
 - **Histórico automático**: qualquer alteração relevante (status, prioridade, responsável, edição
   de dados, comentário, anexo) gera uma entrada em `request_history`, registrada pelo
   `HistoryService` dentro da mesma transação da alteração.
+- **SLA configurável**: políticas podem ser gerais ou específicas por prioridade, categoria e
+  empresa. O cálculo respeita dias e horas úteis, pausa em `AGUARDANDO`, preserva a primeira
+  resolução em reaberturas e expõe filas de risco e violação.
+- **Operação por equipes**: analistas e administradores podem ser agrupados em filas, com
+  validação de pertencimento no momento da atribuição e transferência rastreada.
+- **Entrega confiável de webhooks**: a outbox usa lease, retentativa exponencial, limite de
+  tentativas e dead letter, processada por worker em segundo plano.
 - **Anexos com armazenamento local organizado**: nomes de arquivo gerados com UUID (evita
   sobrescrita e *path traversal*), validação de extensão/tamanho antes de gravar, e download apenas
   através de endpoint autenticado — nunca por caminho direto no sistema de arquivos. A estrutura
@@ -386,7 +394,9 @@ comportamento.
 - Adicionar testes end-to-end no frontend (ex.: Playwright) cobrindo os principais fluxos de tela.
 - Tornar as categorias de solicitação configuráveis via banco de dados (hoje são um enum fixo,
   como enum do banco, mas isolado em `app/models/enums.py` para facilitar a migração).
-- Adicionar notificações por e-mail em mudanças de status e novos comentários.
+- Integrar um provedor de e-mail transacional às notificações internas já implementadas.
+- Integrar um antivírus (por exemplo, ClamAV) à validação de assinatura já aplicada aos anexos.
+- Configurar backup, retenção e teste periódico de restauração no provedor do PostgreSQL.
 - Implementar refresh token para sessões de longa duração, hoje limitadas pela expiração fixa do
   `ACCESS_TOKEN_EXPIRE_MINUTES`.
 - Adicionar um lock distribuído (ex.: advisory lock do PostgreSQL) em torno de `alembic upgrade

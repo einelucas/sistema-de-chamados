@@ -42,10 +42,9 @@ def list_users(
 
 @router.post(
     "", response_model=UserOut, status_code=201, summary="Cria um novo usuario (somente admin)",
-    dependencies=[Depends(require_admin)],
 )
-def create_user(payload: UserCreate, db: Session = Depends(get_db)) -> User:
-    return UserService(db).create_user(payload)
+def create_user(payload: UserCreate, db: Session = Depends(get_db), current_user: User = Depends(require_admin)) -> User:
+    return UserService(db).create_user(payload, current_user)
 
 
 @router.patch(
@@ -95,10 +94,9 @@ def delete_user(
 
 @router.post(
     "/{user_id}/reset-password", response_model=UserOut, summary="Redefine a senha de um usuario (somente admin)",
-    dependencies=[Depends(require_admin)],
 )
-def reset_password(user_id: int, payload: UserPasswordReset, db: Session = Depends(get_db)) -> User:
-    return UserService(db).reset_password(user_id, payload)
+def reset_password(user_id: int, payload: UserPasswordReset, db: Session = Depends(get_db), current_user: User = Depends(require_admin)) -> User:
+    return UserService(db).reset_password(user_id, payload, current_user)
 
 
 @router.post(

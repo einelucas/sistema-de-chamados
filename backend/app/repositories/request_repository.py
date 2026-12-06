@@ -1,5 +1,5 @@
 """Acesso a dados de solicitacoes, incluindo filtros, ordenacao e paginacao."""
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session, joinedload
@@ -23,6 +23,8 @@ class RequestFilters:
         company_id: str | None = None,
         module_slug: str | None = None,
         origin: str | None = None,
+        queue: str | None = None,
+        participant_id: int | None = None,
     ) -> None:
         self.search = search
         self.status = status
@@ -31,6 +33,7 @@ class RequestFilters:
         self.requester_id = requester_id
         self.assignee_id = assignee_id
         self.company_id=company_id;self.module_slug=module_slug;self.origin=origin
+        self.queue=queue;self.participant_id=participant_id
 
 
 class RequestRepository:
@@ -63,6 +66,20 @@ class RequestRepository:
             stmt = stmt.where(Request.requester_id == filters.requester_id)
         if filters.assignee_id:
             stmt = stmt.where(Request.assignee_id == filters.assignee_id)
+        if filters.participant_id:
+            stmt = stmt.where(or_(Request.requester_id == filters.participant_id, Request.assignee_id == filters.participant_id))
+        if filters.queue == "unassigned":
+            stmt = stmt.where(Request.assignee_id.is_(None))
+        elif filters.queue == "overdue":
+            stmt = stmt.where(Request.sla_resolution_due_at < func.now(), Request.status.notin_([RequestStatus.CONCLUIDA, RequestStatus.CANCELADA]))
+        elif filters.queue == "at_risk":
+            risk_limit = datetime.now(timezone.utc) + timedelta(hours=4)
+            stmt = stmt.where(
+                Request.sla_resolution_due_at.is_not(None),
+                Request.sla_resolution_due_at >= func.now(),
+                Request.sla_resolution_due_at <= risk_limit,
+                Request.status.notin_([RequestStatus.CONCLUIDA, RequestStatus.CANCELADA]),
+            )
         return stmt
 
     def list_paginated(
@@ -98,22 +115,18 @@ class RequestRepository:
 
     def create(self, request: Request) -> Request:
         self.db.add(request)
-        try:
-            self.db.commit()
-        except StaleDataError:
-            self.db.rollback()
-            raise ConflictError('Registro atualizado por outro usuário. Recarregue antes de salvar.')
+        self.db.flush()
         self.db.refresh(request)
         return request
 
     def update(self, request: Request) -> Request:
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(request)
         return request
 
     def soft_delete(self, request: Request) -> None:
         request.is_deleted = True
-        self.db.commit()
+        self.db.flush()
 
     def count_by_status(self, status: RequestStatus, owner_id: int | None = None) -> int:
         stmt = select(func.count()).select_from(Request).where(

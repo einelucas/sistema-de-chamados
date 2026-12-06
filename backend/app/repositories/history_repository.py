@@ -20,6 +20,6 @@ class HistoryRepository:
 
     def create(self, entry: RequestHistory) -> RequestHistory:
         self.db.add(entry)
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(entry)
         return entry

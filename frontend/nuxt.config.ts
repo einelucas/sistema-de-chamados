@@ -32,6 +32,7 @@ export default defineNuxtConfig({
   serverDir: fileURLToPath(new URL("./server",import.meta.url)),
   nitro: { preset: process.env.VERCEL ? "vercel" : "node-server" },
   modules: [
+    "@nuxt/eslint",
     "@pinia/nuxt",
     "vuetify-nuxt-module",
   ],

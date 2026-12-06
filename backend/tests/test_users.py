@@ -30,7 +30,7 @@ def test_admin_lista_usuarios(client, admin_user):
 
 def test_admin_cria_usuario(client, admin_user):
     headers = auth_headers(client, admin_user.email)
-    payload = {"name": "Novo Analista", "email": "novo.analista@teste.com", "password": "senha123", "role": "ANALYST"}
+    payload = {"name": "Novo Analista", "email": "novo.analista@teste.com", "password": "senha-temporaria-123", "role": "ANALYST"}
     response = client.post("/api/v1/users", json=payload, headers=headers)
     assert response.status_code == 201
     assert response.json()["role"] == "ANALYST"
@@ -38,7 +38,7 @@ def test_admin_cria_usuario(client, admin_user):
 
 def test_admin_nao_pode_duplicar_email(client, admin_user):
     headers = auth_headers(client, admin_user.email)
-    payload = {"name": "Duplicado", "email": admin_user.email, "password": "senha123"}
+    payload = {"name": "Duplicado", "email": admin_user.email, "password": "senha-temporaria-123"}
     response = client.post("/api/v1/users", json=payload, headers=headers)
     assert response.status_code == 409
 

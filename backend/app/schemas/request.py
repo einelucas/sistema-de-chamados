@@ -35,6 +35,7 @@ class RequestUpdate(BaseModel):
 class RequestStatusUpdate(BaseModel):
     expected_version: int | None = Field(default=None, ge=1)
     status: RequestStatus
+    reason: str | None = Field(default=None, max_length=500)
 
 
 class RequestPriorityUpdate(BaseModel):
@@ -45,6 +46,17 @@ class RequestPriorityUpdate(BaseModel):
 class RequestAssigneeUpdate(BaseModel):
     expected_version: int | None = Field(default=None, ge=1)
     assignee_id: int | None = None
+
+
+class RequestTeamUpdate(BaseModel):
+    expected_version: int | None = Field(default=None, ge=1)
+    team_id: int | None = None
+
+
+class TeamSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
 
 
 class RequestOut(BaseModel):
@@ -60,8 +72,17 @@ class RequestOut(BaseModel):
     status: RequestStatus
     requester: UserOut
     assignee: UserOut | None
+    team: TeamSummary | None = None
     due_date: datetime | None
     completed_at: datetime | None
+    first_response_at: datetime | None = None
+    first_resolved_at: datetime | None = None
+    sla_response_due_at: datetime | None = None
+    sla_resolution_due_at: datetime | None = None
+    sla_state: str = "NO_POLICY"
+    reopened_count: int = 0
+    waiting_reason: str | None = None
+    cancellation_reason: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -78,6 +99,10 @@ class RequestListItem(BaseModel):
     status: RequestStatus
     requester: UserOut
     assignee: UserOut | None
+    team: TeamSummary | None = None
     due_date: datetime | None
+    sla_response_due_at: datetime | None = None
+    sla_resolution_due_at: datetime | None = None
+    sla_state: str = "NO_POLICY"
     created_at: datetime
     updated_at: datetime

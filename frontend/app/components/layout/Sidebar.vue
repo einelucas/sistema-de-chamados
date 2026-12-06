@@ -12,7 +12,11 @@ const links = computed(() => {
   ]
 
   if (isAdmin.value) {
-    base.splice(2, 0, { to: '/admin/usuarios', label: 'Usuários', icon: 'users' })
+    base.splice(2, 0,
+      { to: '/admin/usuarios', label: 'Usuários', icon: 'users' },
+      { to: '/admin/equipes', label: 'Equipes', icon: 'team' },
+      { to: '/admin/sla', label: 'Políticas de SLA', icon: 'timer' },
+    )
   }
 
   return base
@@ -27,7 +31,7 @@ function isActive(path: string) {
   <aside class="sidebar" :class="{ 'sidebar--mobile': props.mobile }" aria-label="Menu lateral">
     <div class="brand">
       <NuxtLink to="/dashboard" class="brand-link" aria-label="Nexotiva — ir para o dashboard" @click="props.mobile && route.path === '/dashboard' && emit('close')">
-        <img src="/brand/sidebar-logo.png" class="sidebar-logo" width="150" height="113" alt="Nexotiva" />
+        <img src="/brand/sidebar-logo.png" class="sidebar-logo" width="150" height="113" alt="Nexotiva" >
       </NuxtLink>
       <button type="button" class="sidebar-close" aria-label="Fechar menu lateral" title="Fechar menu lateral" @click="emit('close')">
         <UiIcon :name="props.mobile ? 'close' : 'panelLeftClose'" :size="20" />

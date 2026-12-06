@@ -42,6 +42,18 @@ class AttachmentService:
         contents = file.file.read(limit + 1)
         if len(contents) > limit:
             raise AppError("Arquivo excede o tamanho maximo permitido")
+        signatures = {
+            ".pdf": lambda data: data.startswith(b"%PDF-"),
+            ".png": lambda data: data.startswith(b"\x89PNG\r\n\x1a\n"),
+            ".jpg": lambda data: data.startswith(b"\xff\xd8\xff"),
+            ".jpeg": lambda data: data.startswith(b"\xff\xd8\xff"),
+            ".docx": lambda data: data.startswith(b"PK\x03\x04"),
+            ".xlsx": lambda data: data.startswith(b"PK\x03\x04"),
+            ".txt": lambda data: b"\x00" not in data[:4096],
+            ".csv": lambda data: b"\x00" not in data[:4096],
+        }
+        if not contents or not signatures[extension](contents):
+            raise AppError("O conteúdo do arquivo não corresponde ao tipo informado")
 
         # Gera um nome de arquivo seguro e unico para evitar sobrescrita ou path traversal
         safe_name = f"{uuid.uuid4().hex}{extension}"

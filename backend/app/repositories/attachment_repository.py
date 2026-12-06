@@ -24,10 +24,10 @@ class AttachmentRepository:
 
     def create(self, attachment: Attachment) -> Attachment:
         self.db.add(attachment)
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(attachment)
         return attachment
 
     def delete(self, attachment: Attachment) -> None:
         self.db.delete(attachment)
-        self.db.commit()
+        self.db.flush()

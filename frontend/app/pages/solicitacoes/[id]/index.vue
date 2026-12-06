@@ -9,7 +9,7 @@ definePageMeta({ middleware: 'auth' })
 const route = useRoute()
 const requestId = Number(route.params.id)
 
-const { getRequest, deleteRequest, changeStatus, changePriority, changeAssignee } = useRequests()
+const { getRequest, deleteRequest, changeStatus, changePriority, changeAssignee, changeTeam } = useRequests()
 const { listUsers } = useUsers()
 const { user, isAnalystOrAdmin, isAdmin } = useAuth()
 const toast = useToast()
@@ -19,6 +19,7 @@ const loading = ref(true)
 const busy=ref(false)
 let generation=0,disposed=false
 const assignableUsers = ref<User[]>([])
+const teams=ref<import('~/composables/useServiceDesk').Team[]>([])
 const deleteDialogOpen = ref(false)
 const deleting = ref(false)
 
@@ -39,8 +40,9 @@ onMounted(async () => {
   await load()
   if (isAnalystOrAdmin.value) {
     try {
-      const response = await listUsers(1, 100)
-      assignableUsers.value = response.items.filter((u) => u.is_active)
+      const [response,teamList] = await Promise.all([listUsers(1, 200),useServiceDesk().listTeams()])
+      assignableUsers.value = response.items.filter((u) => u.is_active&&['ADMIN','ANALYST'].includes(u.role))
+      teams.value=teamList.filter(t=>t.is_active)
     } catch {
       // Silenciosamente ignora: o painel de ações apenas não terá a lista de responsáveis.
     }
@@ -60,17 +62,19 @@ const canDelete = computed(() => {
   return !request.value.nexotiva && (isAdmin.value || request.value.requester.id === user.value.id)
 })
 
-async function handleStatusChange(status: RequestStatus) {
+async function handleStatusChange(status: RequestStatus,reason?:string) {
   if (!request.value || busy.value) return
   busy.value=true;generation++
   try {
-    request.value = await changeStatus(request.value.id, status, request.value.version)
+    request.value = await changeStatus(request.value.id, status, request.value.version,reason)
     toast.success('Status atualizado.')
   } catch (error) {
     toast.error(extractErrorMessage(error))
     await load(true)
   } finally {busy.value=false}
 }
+
+async function handleTeamChange(teamId:number|null){if(!request.value||busy.value)return;busy.value=true;try{request.value=await changeTeam(request.value.id,teamId,request.value.version);toast.success('Equipe atualizada.')}catch(error){toast.error(extractErrorMessage(error));await load(true)}finally{busy.value=false}}
 
 async function handlePriorityChange(priority: RequestPriority) {
   if (!request.value || busy.value) return
@@ -142,7 +146,7 @@ async function confirmDelete() {
           <VBtn v-if="canEdit" :to="`/solicitacoes/${request.id}/editar`" class="hub-action-button" color="secondary" variant="outlined">
             <UiIcon name="edit" :size="16" /> Editar
           </VBtn>
-          <VBtn v-if="canDelete" class="hub-action-button" color="error" variant="flat" @click="deleteDialogOpen = true" type="button">
+          <VBtn v-if="canDelete" class="hub-action-button" color="error" variant="flat" type="button" @click="deleteDialogOpen = true">
             <UiIcon name="trash" :size="16" /> Excluir
           </VBtn>
         </div>
@@ -177,12 +181,14 @@ async function confirmDelete() {
               <div class="meta-item">
                 <span class="meta-icon"><UiIcon name="activity" :size="17" /></span>
                 <div>
-                  <span class="meta-label">Prazo</span>
-                  <p :class="{ overdue: isOverdue(request.due_date, request.status) }">
-                    {{ request.due_date ? formatDate(request.due_date) : 'Sem prazo definido' }}
+                  <span class="meta-label">SLA de resolução</span>
+                  <p :class="{ overdue: request.sla_state==='BREACHED' }">
+                    {{ request.sla_resolution_due_at ? formatDate(request.sla_resolution_due_at) : 'Sem política aplicada' }}
                   </p>
                 </div>
               </div>
+              <div class="meta-item"><span class="meta-icon"><UiIcon name="team" :size="17" /></span><div><span class="meta-label">Equipe</span><p>{{request.team?.name||'Não definida'}}</p></div></div>
+              <div class="meta-item"><span class="meta-icon"><UiIcon name="timer" :size="17" /></span><div><span class="meta-label">Situação do SLA</span><p><UiSlaBadge :state="request.sla_state"/></p></div></div>
               <div v-if="request.completed_at" class="meta-item">
                 <span class="meta-icon"><UiIcon name="check" :size="17" /></span>
                 <div><span class="meta-label">Concluída em</span><p>{{ formatDate(request.completed_at) }}</p></div>
@@ -203,9 +209,12 @@ async function confirmDelete() {
           <SolicitacoesActionsPanel
             :request="request"
             :assignable-users="assignableUsers"
+            :teams="teams"
             @change-status="handleStatusChange"
+            @change-status-with-reason="handleStatusChange"
             @change-priority="handlePriorityChange"
             @change-assignee="handleAssigneeChange"
+            @change-team="handleTeamChange"
           />
           <section class="card history-card">
             <SolicitacoesHistoryTimeline :request-id="request.id" />

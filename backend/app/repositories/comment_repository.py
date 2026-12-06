@@ -24,15 +24,15 @@ class CommentRepository:
 
     def create(self, comment: Comment) -> Comment:
         self.db.add(comment)
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(comment)
         return comment
 
     def update(self, comment: Comment) -> Comment:
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(comment)
         return comment
 
     def delete(self, comment: Comment) -> None:
         self.db.delete(comment)
-        self.db.commit()
+        self.db.flush()

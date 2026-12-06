@@ -99,6 +99,15 @@ const categoryChartColor = computed(() => themeStore.isDark ? '#66a8ff' : '#0284
           accent="var(--color-danger)"
           eyebrow="Atenção"
         />
+        <DashboardSummaryCard label="Sem responsável" :value="summary.unassigned_requests" icon="team" accent="var(--color-warning)" eyebrow="Triagem" />
+        <DashboardSummaryCard label="SLA em risco" :value="summary.sla_at_risk" icon="timer" accent="var(--color-warning)" eyebrow="Prevenção" />
+        <DashboardSummaryCard label="SLA violado" :value="summary.sla_breached" icon="clock" accent="var(--color-danger)" eyebrow="Crítico" />
+      </section>
+
+      <section class="service-level-grid" aria-label="Indicadores de nível de serviço">
+        <article class="card service-level"><span>Cumprimento de SLA</span><strong>{{summary.sla_compliance_percent===null?'Sem dados':`${summary.sla_compliance_percent}%`}}</strong><p>Chamados concluídos dentro do prazo.</p></article>
+        <article class="card service-level"><span>Primeira resposta</span><strong>{{summary.average_first_response_hours===null?'Sem dados':`${summary.average_first_response_hours}h`}}</strong><p>Tempo médio até a primeira interação pública.</p></article>
+        <article class="card service-level"><span>Reabertos</span><strong>{{summary.reopened_requests}}</strong><p>Chamados que retornaram à operação.</p></article>
       </section>
 
       <section class="dashboard-section">
@@ -186,6 +195,7 @@ const categoryChartColor = computed(() => themeStore.isDark ? '#66a8ff' : '#0284
   gap: 15px;
   margin-bottom: 32px;
 }
+.service-level-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin:-16px 0 32px}.service-level{padding:18px}.service-level span{color:var(--color-text-muted);font-size:.61rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em}.service-level strong{display:block;margin:7px 0 4px;font-size:1.25rem}.service-level p{margin:0;color:var(--color-text-muted);font-size:.65rem}
 .error-card {
   display: flex;
   align-items: center;
@@ -296,6 +306,7 @@ const categoryChartColor = computed(() => themeStore.isDark ? '#66a8ff' : '#0284
   .charts-grid { grid-template-columns: 1fr; }
   .section-heading,
   .recent-header { align-items: flex-start; flex-direction: column; }
+  .service-level-grid{grid-template-columns:1fr}
 }
 @media (max-width: 540px) {
   .summary-grid { grid-template-columns: 1fr; }

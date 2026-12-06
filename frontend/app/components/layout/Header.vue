@@ -7,6 +7,15 @@ const syncStatus=useState('central-sync-status',()=> 'idle')
 const props = defineProps<{ menuOpen: boolean; menuControls: string }>()
 const emit = defineEmits<{ 'toggle-menu': [] }>()
 const userMenuOpen = ref(false)
+const notificationsOpen=ref(false)
+const notifications=ref<import('~/composables/useServiceDesk').CentralNotification[]>([])
+const {listNotifications,readNotification,readAll}=useServiceDesk()
+const unread=computed(()=>notifications.value.filter(item=>!item.read_at).length)
+async function loadNotifications(){try{notifications.value=await listNotifications()}catch{}}
+onMounted(()=>loadNotifications())
+useSilentRefresh(loadNotifications)
+async function openNotification(item:typeof notifications.value[number]){if(!item.read_at){await readNotification(item.id);item.read_at=new Date().toISOString()}notificationsOpen.value=false;if(item.request_id)await navigateTo(`/solicitacoes/${item.request_id}`)}
+async function markAll(){await readAll();notifications.value.forEach(item=>item.read_at??=new Date().toISOString())}
 
 const titles: { test: (path: string) => boolean; title: string; eyebrow: string }[] = [
   { test: (path) => path === '/dashboard', title: 'Dashboard', eyebrow: 'Visão geral' },
@@ -15,6 +24,8 @@ const titles: { test: (path: string) => boolean; title: string; eyebrow: string 
   { test: (path) => path.includes('/editar'), title: 'Editar solicitação', eyebrow: 'Operação' },
   { test: (path) => /^\/solicitacoes\/\d+/.test(path), title: 'Detalhes da solicitação', eyebrow: 'Operação' },
   { test: (path) => path.startsWith('/admin/usuarios'), title: 'Gestão de usuários', eyebrow: 'Administração' },
+  { test: (path) => path.startsWith('/admin/equipes'), title: 'Equipes de atendimento', eyebrow: 'Administração' },
+  { test: (path) => path.startsWith('/admin/sla'), title: 'Políticas de SLA', eyebrow: 'Administração' },
   { test: (path) => path === '/perfil', title: 'Meu perfil', eyebrow: 'Conta' },
 ]
 
@@ -33,6 +44,7 @@ async function toggleTheme() {
 
 watch(() => route.path, () => {
   userMenuOpen.value = false
+  notificationsOpen.value=false
 })
 </script>
 
@@ -51,6 +63,17 @@ watch(() => route.path, () => {
 
       <div class="header-actions">
         <span class="environment-chip" role="status"><span /> {{syncStatus==='connected'?'Sincronizado':syncStatus==='offline'?'Sem conexão':'Atualização periódica'}}</span>
+
+        <div class="notification-menu">
+          <button class="icon-action" type="button" :aria-label="`Notificações${unread?`: ${unread} não lidas`:''}`" :aria-expanded="notificationsOpen" @click="notificationsOpen=!notificationsOpen;userMenuOpen=false">
+            <UiIcon name="bell" :size="19"/><span v-if="unread" class="notification-count">{{unread>9?'9+':unread}}</span>
+          </button>
+          <div v-if="notificationsOpen" class="notification-dropdown">
+            <div class="notification-heading"><div><strong>Notificações</strong><span>{{unread}} não lida(s)</span></div><button v-if="unread" @click="markAll">Marcar todas</button></div>
+            <p v-if="!notifications.length" class="notification-empty">Nenhuma notificação por enquanto.</p>
+            <button v-for="item in notifications" :key="item.id" class="notification-item" :class="{unread:!item.read_at}" @click="openNotification(item)"><span/><div><strong>{{item.title}}</strong><p>{{item.message}}</p><small>{{formatDate(item.created_at)}}</small></div></button>
+          </div>
+        </div>
 
         <button
           class="theme-toggle"
@@ -155,6 +178,7 @@ watch(() => route.path, () => {
   align-items: center;
   gap: 12px;
 }
+.notification-menu{position:relative}.icon-action{position:relative;width:43px;height:43px;display:grid;place-items:center;color:var(--color-text-soft);background:var(--color-surface);border:1px solid var(--color-border);border-radius:12px;cursor:pointer}.icon-action:hover{color:var(--color-primary);border-color:var(--color-primary-border)}.notification-count{position:absolute;right:-4px;top:-5px;min-width:18px;height:18px;display:grid;place-items:center;padding:0 4px;color:#fff;background:var(--color-danger);border:2px solid var(--color-surface);border-radius:99px;font-size:.53rem;font-weight:800}.notification-dropdown{position:absolute;right:0;top:calc(100% + 10px);width:min(360px,calc(100vw - 24px));max-height:430px;overflow:auto;padding:8px;background:var(--color-surface);border:1px solid var(--color-border-strong);border-radius:15px;box-shadow:var(--shadow-lg)}.notification-heading{display:flex;justify-content:space-between;align-items:center;padding:9px 9px 12px;border-bottom:1px solid var(--color-border)}.notification-heading div{display:flex;flex-direction:column}.notification-heading strong{font-size:.8rem}.notification-heading span{color:var(--color-text-muted);font-size:.61rem}.notification-heading button{color:var(--color-primary);background:none;border:0;font-size:.62rem;font-weight:700;cursor:pointer}.notification-item{width:100%;display:flex;gap:9px;padding:11px 9px;color:inherit;background:transparent;border:0;border-bottom:1px solid var(--color-border);text-align:left;cursor:pointer}.notification-item:hover{background:var(--color-surface-soft)}.notification-item>span{width:7px;height:7px;margin-top:5px;flex:none;border-radius:50%;background:transparent}.notification-item.unread>span{background:var(--color-primary);box-shadow:0 0 8px var(--color-primary)}.notification-item div{min-width:0}.notification-item strong{font-size:.7rem}.notification-item p{margin:3px 0;color:var(--color-text-muted);font-size:.63rem;line-height:1.45}.notification-item small{color:var(--color-text-muted);font-size:.55rem}.notification-empty{padding:28px 12px;text-align:center;color:var(--color-text-muted);font-size:.68rem}
 .environment-chip {
   display: inline-flex;
   align-items: center;

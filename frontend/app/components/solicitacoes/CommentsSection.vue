@@ -90,8 +90,8 @@ async function remove(comment: Comment) {
           <template v-if="editingId === comment.id">
             <textarea v-model="editingContent" rows="2" />
             <div class="comment-actions">
-              <VBtn class="hub-action-button" color="secondary" variant="outlined" @click="editingId = null" type="button">Cancelar</VBtn>
-              <VBtn class="hub-action-button" color="primary" variant="flat" @click="saveEdit(comment)" type="button">Salvar</VBtn>
+              <VBtn class="hub-action-button" color="secondary" variant="outlined" type="button" @click="editingId = null">Cancelar</VBtn>
+              <VBtn class="hub-action-button" color="primary" variant="flat" type="button" @click="saveEdit(comment)">Salvar</VBtn>
             </div>
           </template>
           <template v-else>

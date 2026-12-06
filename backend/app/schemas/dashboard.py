@@ -22,6 +22,12 @@ class DashboardSummary(BaseModel):
     in_progress_requests: int
     completed_requests: int
     overdue_requests: int
+    unassigned_requests: int
+    sla_at_risk: int
+    sla_breached: int
+    sla_compliance_percent: float | None
+    average_first_response_hours: float | None
+    reopened_requests: int
     by_priority: list[CountByLabel]
     by_status: list[CountByLabel]
     by_category: list[CountByLabel]

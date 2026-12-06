@@ -6,6 +6,8 @@ from app.core.security import hash_password
 from app.services.bootstrap import bootstrap_admin
 from app.core.config import settings
 from sqlalchemy import select
+from app.models.service_desk import PasswordResetRequest, Notification
+from app.models.enums import UserRole
 from app.core.security import create_access_token, verify_password
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
@@ -41,7 +43,18 @@ class AuthService:
         user.hashed_password=hash_password(payload.new_password)
         user.must_change_password=False
         user.session_version+=1
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(user)
         token=create_access_token(str(user.id),{"role":user.role.value,"sv":user.session_version})
         return TokenResponse(access_token=token,user=user)
+
+    def request_password_reset(self, email: str) -> None:
+        user = self.users.get_by_email(email.lower())
+        if not user or not user.is_active or user.integration_identity:
+            return
+        existing = self.db.scalar(select(PasswordResetRequest).where(PasswordResetRequest.user_id == user.id, PasswordResetRequest.status == "PENDING"))
+        if existing:
+            return
+        self.db.add(PasswordResetRequest(user_id=user.id))
+        for admin_id in self.db.scalars(select(User.id).where(User.role == UserRole.ADMIN, User.is_active.is_(True))):
+            self.db.add(Notification(user_id=admin_id, title="Redefinição de senha solicitada", message=f"{user.name} solicitou uma nova senha temporária.", kind="SECURITY"))

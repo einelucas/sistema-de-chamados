@@ -1,7 +1,10 @@
 """Ponto de entrada da aplicacao FastAPI."""
 from contextlib import asynccontextmanager
+import asyncio
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, HTTPException
+from sqlalchemy import text
+from app.database.session import engine
 from starlette.concurrency import run_in_threadpool
 from app.services import webhook
 from uuid import uuid4
@@ -24,8 +27,22 @@ settings.validate_for_production()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from app.core.rate_limit import login_limiter
+    login_limiter.reset()
     logger.info("Central de Solicitacoes API iniciada em modo %s", settings.ENVIRONMENT)
+    async def webhook_worker():
+        while True:
+            try:
+                await run_in_threadpool(webhook.deliver_pending, 20)
+            except Exception:
+                logger.exception("Falha no worker de webhooks; nova tentativa será realizada")
+            await asyncio.sleep(15)
+    task = asyncio.create_task(webhook_worker()) if webhook.configured() else None
     yield
+    if task:
+        task.cancel()
+        try: await task
+        except asyncio.CancelledError: pass
     logger.info("Central de Solicitacoes API finalizada")
 
 
@@ -33,9 +50,9 @@ app = FastAPI(
     title="Central de Solicitacoes - API",
     description="API para gerenciamento de solicitacoes internas (chamados).",
     version="0.1.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
-    openapi_url="/openapi.json",
+    docs_url=None if settings.is_production else "/docs",
+    redoc_url=None if settings.is_production else "/redoc",
+    openapi_url=None if settings.is_production else "/openapi.json",
     lifespan=lifespan,
 )
 
@@ -44,6 +61,11 @@ async def request_metadata(request:Request,call_next):
     start=perf_counter()
     response=await call_next(request)
     response.headers["X-Request-ID"]=str(uuid4())
+    response.headers["X-Content-Type-Options"]="nosniff"
+    response.headers["Referrer-Policy"]="strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"]="camera=(), microphone=(), geolocation=()"
+    response.headers["Content-Security-Policy"]="default-src 'none'; frame-ancestors 'none'"
+    if settings.is_production: response.headers["Strict-Transport-Security"]="max-age=31536000; includeSubDomains"
     if not response.headers.get("content-type","").startswith("text/event-stream"):
         response.headers["Cache-Control"]="no-store"
     if webhook.configured() and response.status_code<300 and (request.method in ("POST","PUT","PATCH","DELETE") or request.url.path.endswith("/sync/version")):
@@ -74,3 +96,12 @@ def root() -> dict[str, str]:
 @app.get("/health", tags=["Status"], summary="Health check para orquestradores")
 def health() -> dict[str, str]:
     return {"status": "healthy"}
+
+
+@app.get("/ready", include_in_schema=False)
+def ready() -> dict[str, str]:
+    try:
+        with engine.connect() as connection: connection.execute(text("SELECT 1"))
+    except Exception as exc:
+        raise HTTPException(503, "database unavailable") from exc
+    return {"status": "ready", "database": "ok"}

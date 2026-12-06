@@ -68,9 +68,9 @@ function canManage(attachment: Attachment) {
   <div class="attachments-section">
     <div class="attachments-header">
       <div class="section-title"><span><UiIcon name="paperclip" :size="18" /></span><div><h3>Anexos</h3><p>Arquivos relacionados à solicitação</p></div></div>
-      <label v-if="integrated"><input v-model="share" type="checkbox" /> Compartilhar com cliente</label><label class="btn btn-secondary upload-btn">
+      <label v-if="integrated"><input v-model="share" type="checkbox" > Compartilhar com cliente</label><label class="btn btn-secondary upload-btn">
         <UiIcon name="plus" :size="16" /> {{ uploading ? 'Enviando...' : 'Anexar arquivo' }}
-        <input ref="fileInput" type="file" hidden :disabled="uploading" @change="handleFileChange" />
+        <input ref="fileInput" type="file" hidden :disabled="uploading" @change="handleFileChange" >
       </label>
     </div>
 

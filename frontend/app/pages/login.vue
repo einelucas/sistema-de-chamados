@@ -42,6 +42,7 @@ async function handleSubmit() {
         <template #append-inner><VBtn icon variant="text" size="small" :aria-label="showPassword?'Ocultar senha':'Mostrar senha'" @click="showPassword=!showPassword"><UiIcon :name="showPassword?'eyeOff':'eye'" :size="19"/></VBtn></template>
       </VTextField>
       <VBtn type="submit" block color="primary" variant="flat" class="hub-action-button" :loading="loading" :disabled="loading">Entrar</VBtn>
+      <NuxtLink to="/recuperar-senha" class="forgot-link">Esqueci minha senha</NuxtLink>
     </VForm>
   </VCard>
 </template>
@@ -49,5 +50,6 @@ async function handleSubmit() {
 .central-login-card{width:min(100%,420px);padding:32px;background:#fff;border-color:#e2e8f0;border-radius:12px!important;box-shadow:0 8px 30px #0f172a08!important}
 .login-brand{display:flex;flex-direction:column;align-items:center;gap:10px;margin-bottom:28px;color:#64748b;font-size:13px;font-weight:600}.login-brand img{width:64px;height:64px;object-fit:contain}
 h1{font-size:22px;letter-spacing:-.03em;margin:0 0 24px;font-weight:750;color:#1f2937}
+.forgot-link{display:block;margin-top:16px;color:var(--color-primary,#2563eb);text-align:center;text-decoration:none;font-size:.78rem;font-weight:700}.forgot-link:hover{text-decoration:underline}
 @media(max-width:480px){.central-login-card{padding:24px}}
 </style>

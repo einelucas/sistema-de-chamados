@@ -16,8 +16,17 @@ export interface RequestItem {
   status: RequestStatus
   requester: User
   assignee: User | null
+  team: { id: number; name: string } | null
   due_date: string | null
   completed_at: string | null
+  first_response_at: string | null
+  first_resolved_at: string | null
+  sla_response_due_at: string | null
+  sla_resolution_due_at: string | null
+  sla_state: 'NO_POLICY' | 'ON_TRACK' | 'AT_RISK' | 'BREACHED' | 'MET'
+  reopened_count: number
+  waiting_reason: string | null
+  cancellation_reason: string | null
   created_at: string
   updated_at: string
 }
@@ -44,6 +53,7 @@ export interface RequestFilters {
   company_id?: string
   module_slug?: string
   origin?: 'nexotiva' | 'internal' | ''
+  queue?: 'unassigned' | 'overdue' | 'at_risk' | ''
   page?: number
   page_size?: number
   search?: string

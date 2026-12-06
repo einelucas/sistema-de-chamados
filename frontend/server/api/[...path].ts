@@ -1,6 +1,6 @@
 /** Same-origin gateway. The browser never receives the Central JWT. */
 const cookie = 'central_session'
-const validPath = /^(auth|requests|users|dashboard|attachments|comments|sync)(?:\/[a-zA-Z0-9_-]+)*$/
+const validPath = /^(auth|requests|users|dashboard|attachments|comments|sync|teams|sla-policies|notifications|audit-logs)(?:\/[a-zA-Z0-9_-]+)*$/
 export default defineEventHandler(async event => {
   const path = getRouterParam(event,'path') || ''
   if(!validPath.test(path))throw createError({statusCode:404,statusMessage:'Endpoint indisponível'})

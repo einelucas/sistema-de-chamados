@@ -1,7 +1,7 @@
 <script setup lang="ts">
 withDefaults(
   defineProps<{ title: string; description?: string; icon?: string }>(),
-  { icon: 'folder' },
+  { icon: 'folder', description: '' },
 )
 </script>
 

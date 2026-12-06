@@ -16,6 +16,9 @@ from app.models.enums import UserRole
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
 from app.schemas.user import ThemePreferenceUpdate, UserCreate, UserPasswordReset, UserUpdate
+from app.models.service_desk import AuditLog, PasswordResetRequest
+from datetime import datetime, timezone
+from sqlalchemy import select
 
 
 class UserService:
@@ -33,7 +36,7 @@ class UserService:
             raise NotFoundError("Usuario nao encontrado")
         return user
 
-    def create_user(self, payload: UserCreate) -> User:
+    def create_user(self, payload: UserCreate, acting_user: User | None = None) -> User:
         if payload.email.lower().endswith('@integration.example.com'):
             raise ForbiddenError('Domínio reservado à integração.')
         if self.repo.get_by_email(payload.email):
@@ -44,7 +47,9 @@ class UserService:
             hashed_password=hash_password(payload.password),
             role=payload.role,
         )
-        return self.repo.create(user)
+        user = self.repo.create(user)
+        self.db.add(AuditLog(actor_id=acting_user.id if acting_user else None, action="USER_CREATED", entity_type="user", entity_id=str(user.id), details=user.email))
+        return user
 
     def _ensure_not_last_admin(self, user: User, acting_user: User, action: str) -> None:
         """Impede desativar/rebaixar/excluir o ultimo administrador ativo do sistema."""
@@ -82,6 +87,7 @@ class UserService:
 
         for field, value in data.items():
             setattr(user, field, value)
+        self.db.add(AuditLog(actor_id=acting_user.id, action="USER_UPDATED", entity_type="user", entity_id=str(user.id), details=",".join(data)))
         return self.repo.update(user)
 
     def update_theme_preference(
@@ -91,12 +97,16 @@ class UserService:
         user.theme_preference = payload.theme_preference
         return self.repo.update(user)
 
-    def reset_password(self, user_id: int, payload: UserPasswordReset) -> User:
+    def reset_password(self, user_id: int, payload: UserPasswordReset, acting_user: User | None = None) -> User:
         user = self.get_user(user_id)
         reject_integration_user(user)
         user.hashed_password = hash_password(payload.new_password)
         user.must_change_password=True
         user.session_version+=1
+        pending = self.db.scalar(select(PasswordResetRequest).where(PasswordResetRequest.user_id == user.id, PasswordResetRequest.status == "PENDING"))
+        if pending:
+            pending.status = "RESOLVED"; pending.resolved_at = datetime.now(timezone.utc)
+        self.db.add(AuditLog(actor_id=acting_user.id if acting_user else None, action="PASSWORD_RESET", entity_type="user", entity_id=str(user.id)))
         return self.repo.update(user)
 
     def set_active(self, user_id: int, is_active: bool, acting_user: User) -> User:
@@ -107,6 +117,7 @@ class UserService:
                 raise ForbiddenError("Voce nao pode desativar a propria conta.")
             self._ensure_not_last_admin(user, acting_user, "desativar este usuario")
         user.is_active = is_active
+        self.db.add(AuditLog(actor_id=acting_user.id, action="USER_ACTIVATED" if is_active else "USER_DEACTIVATED", entity_type="user", entity_id=str(user.id)))
         return self.repo.update(user)
 
     def delete_user(self, user_id: int, acting_user: User) -> None:
@@ -116,6 +127,7 @@ class UserService:
             raise ForbiddenError("Voce nao pode excluir a propria conta.")
         self._ensure_not_last_admin(user, acting_user, "excluir este usuario")
         try:
+            self.db.add(AuditLog(actor_id=acting_user.id, action="USER_DELETED", entity_type="user", entity_id=str(user.id), details=user.email))
             self.repo.delete(user)
         except IntegrityError:
             self.db.rollback()

@@ -113,18 +113,18 @@ async function confirmDelete() {
           </div>
           <div class="form-field">
             <label for="user-name">Nome</label>
-            <input id="user-name" v-model="name" type="text" autocomplete="name" />
+            <input id="user-name" v-model="name" type="text" autocomplete="name" >
           </div>
           <div class="form-field">
             <label for="user-email">E-mail</label>
-            <input id="user-email" v-model="email" type="email" autocomplete="email" />
+            <input id="user-email" v-model="email" type="email" autocomplete="email" >
           </div>
           <div class="form-field">
             <label for="user-role">Papel</label>
             <VSelect id="user-role" v-model="role" :items="[{title:'Usuário',value:'USER'},{title:'Analista',value:'ANALYST'},{title:'Administrador',value:'ADMIN'}]" hide-details/>
           </div>
           <div class="form-actions">
-            <VBtn class="hub-action-button" color="primary" variant="flat" :disabled="saving" @click="saveChanges" type="button">
+            <VBtn class="hub-action-button" color="primary" variant="flat" :disabled="saving" type="button" @click="saveChanges">
               <UiIcon name="check" :size="17" /> {{ saving ? 'Salvando...' : 'Salvar alterações' }}
             </VBtn>
           </div>
@@ -138,9 +138,9 @@ async function confirmDelete() {
             </div>
             <div class="form-field">
               <label for="new-password">Nova senha</label>
-              <input id="new-password" v-model="newPassword" type="password" autocomplete="new-password" placeholder="Mínimo de 6 caracteres" />
+              <input id="new-password" v-model="newPassword" type="password" autocomplete="new-password" placeholder="Mínimo de 6 caracteres" >
             </div>
-            <VBtn class="hub-action-button" color="secondary" variant="outlined" :disabled="resettingPassword" @click="handleResetPassword" type="button">
+            <VBtn class="hub-action-button" color="secondary" variant="outlined" :disabled="resettingPassword" type="button" @click="handleResetPassword">
               <UiIcon name="shield" :size="16" /> {{ resettingPassword ? 'Redefinindo...' : 'Redefinir senha' }}
             </VBtn>
           </section>
@@ -150,7 +150,7 @@ async function confirmDelete() {
               <span><UiIcon name="trash" :size="18" /></span>
               <div><h2>Zona de risco</h2><p>A exclusão é definitiva e pode ser bloqueada pelas regras de integridade.</p></div>
             </div>
-            <VBtn class="hub-action-button" color="error" variant="flat" @click="deleteDialogOpen = true" type="button"><UiIcon name="trash" :size="16" /> Excluir usuário</VBtn>
+            <VBtn class="hub-action-button" color="error" variant="flat" type="button" @click="deleteDialogOpen = true"><UiIcon name="trash" :size="16" /> Excluir usuário</VBtn>
           </section>
         </div>
       </div>

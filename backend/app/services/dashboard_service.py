@@ -5,9 +5,10 @@ USER, os indicadores sao restritos as solicitacoes onde o usuario e solicitante 
 responsavel -- um usuario comum nao deve enxergar totais agregados de outras pessoas.
 """
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 from sqlalchemy.orm import Session
+from sqlalchemy import func, select, or_
 
 from app.models.enums import RequestStatus, UserRole
 from app.models.request import Request
@@ -30,6 +31,17 @@ class DashboardService:
         in_progress = self.repo.count_by_status(RequestStatus.EM_ANDAMENTO, owner_id)
         completed = self.repo.count_by_status(RequestStatus.CONCLUIDA, owner_id)
         overdue = self.repo.count_overdue(now, owner_id)
+        scope = [Request.is_deleted.is_(False)]
+        if owner_id is not None: scope.append(or_(Request.requester_id == owner_id, Request.assignee_id == owner_id))
+        active = [Request.status.notin_([RequestStatus.CONCLUIDA, RequestStatus.CANCELADA])]
+        unassigned = self.repo.db.scalar(select(func.count()).select_from(Request).where(*scope, *active, Request.assignee_id.is_(None))) or 0
+        breached = self.repo.db.scalar(select(func.count()).select_from(Request).where(*scope, *active, Request.sla_resolution_due_at.is_not(None), Request.sla_resolution_due_at < now)) or 0
+        at_risk = self.repo.db.scalar(select(func.count()).select_from(Request).where(*scope, *active, Request.sla_resolution_due_at.is_not(None), Request.sla_resolution_due_at >= now, Request.sla_resolution_due_at <= now + timedelta(hours=4))) or 0
+        resolved_sla = list(self.repo.db.execute(select(Request.completed_at, Request.sla_resolution_due_at).where(*scope, Request.completed_at.is_not(None), Request.sla_resolution_due_at.is_not(None))).all())
+        compliance = round(100 * sum(1 for completed, due in resolved_sla if completed <= due) / len(resolved_sla), 1) if resolved_sla else None
+        response_rows = list(self.repo.db.execute(select(Request.created_at, Request.first_response_at).where(*scope, Request.first_response_at.is_not(None))).all())
+        avg_response = round(sum((responded-created).total_seconds()/3600 for created, responded in response_rows)/len(response_rows), 2) if response_rows else None
+        reopened = self.repo.db.scalar(select(func.count()).select_from(Request).where(*scope, Request.reopened_count > 0)) or 0
 
         by_priority = [
             CountByLabel(label=self._label(k), total=v)
@@ -56,6 +68,12 @@ class DashboardService:
             in_progress_requests=in_progress,
             completed_requests=completed,
             overdue_requests=overdue,
+            unassigned_requests=unassigned,
+            sla_at_risk=at_risk,
+            sla_breached=breached,
+            sla_compliance_percent=compliance,
+            average_first_response_hours=avg_response,
+            reopened_requests=reopened,
             by_priority=by_priority,
             by_status=by_status,
             by_category=by_category,

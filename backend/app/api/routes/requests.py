@@ -15,8 +15,10 @@ from app.schemas.request import (
     RequestPriorityUpdate,
     RequestStatusUpdate,
     RequestUpdate,
+    RequestTeamUpdate,
 )
 from app.services.request_service import RequestService
+from app.services.sla_service import SlaService
 from app.utils.pagination import total_pages
 
 router = APIRouter(prefix="/requests", tags=["Solicitacoes"])
@@ -35,6 +37,7 @@ def list_requests(
     company_id: str | None = Query(default=None, max_length=36),
     module_slug: str | None = Query(default=None, max_length=100),
     origin: str | None = Query(default=None, pattern="^(nexotiva|internal)$"),
+    queue: str | None = Query(default=None, pattern="^(unassigned|overdue|at_risk)$"),
     sort_by: str = Query(default="created_at"),
     sort_order: str = Query(default="desc", pattern="^(asc|desc)$"),
     current_user: User = Depends(get_current_user),
@@ -42,10 +45,10 @@ def list_requests(
 ) -> PaginatedResponse[RequestListItem]:
     items, total = RequestService(db).list_requests(
         current_user, page, page_size, search, status, priority, category,
-        requester_id, assignee_id, sort_by, sort_order, company_id, module_slug, origin,
+        requester_id, assignee_id, sort_by, sort_order, company_id, module_slug, origin, queue,
     )
     return PaginatedResponse(
-        items=[RequestListItem.model_validate(r) for r in items],
+        items=[RequestListItem.model_validate(r).model_copy(update={"sla_state": SlaService.state(r)}) for r in items],
         total=total,
         page=page,
         page_size=page_size,
@@ -74,7 +77,8 @@ def create_request(
 
 @router.get("/{request_id}", response_model=RequestOut, summary="Detalha uma solicitacao")
 def get_request(request_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return RequestService(db).get_request(request_id, current_user)
+    item = RequestService(db).get_request(request_id, current_user)
+    return RequestOut.model_validate(item).model_copy(update={"sla_state": SlaService.state(item)})
 
 
 @router.put("/{request_id}", response_model=RequestOut, summary="Atualiza os dados de uma solicitacao")
@@ -121,3 +125,8 @@ def change_assignee(
     db: Session = Depends(get_db),
 ):
     return RequestService(db).change_assignee(request_id, payload, current_user)
+
+
+@router.patch("/{request_id}/team", response_model=RequestOut, summary="Transfere a solicitação para uma equipe")
+def change_team(request_id: int, payload: RequestTeamUpdate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return RequestService(db).change_team(request_id, payload, current_user)

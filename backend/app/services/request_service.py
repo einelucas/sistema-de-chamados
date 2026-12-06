@@ -16,8 +16,12 @@ from app.schemas.request import (
     RequestPriorityUpdate,
     RequestStatusUpdate,
     RequestUpdate,
+    RequestTeamUpdate,
 )
 from app.services.history_service import HistoryService
+from app.services.sla_service import SlaService
+from app.models.service_desk import Notification, Team, TeamMember
+from sqlalchemy import select
 
 
 class RequestService:
@@ -70,6 +74,7 @@ class RequestService:
         company_id: str | None = None,
         module_slug: str | None = None,
         origin: str | None = None,
+        queue: str | None = None,
     ):
         filters = RequestFilters(
             search=search,
@@ -78,16 +83,15 @@ class RequestService:
             category=category,  # type: ignore[arg-type]
             requester_id=requester_id,
             assignee_id=assignee_id,
-            company_id=company_id,module_slug=module_slug,origin=origin,
+            company_id=company_id,module_slug=module_slug,origin=origin,queue=queue,
         )
         # Usuario comum so pode ver solicitacoes das quais participa
         if user.role == UserRole.USER:
-            filters.requester_id = user.id
+            filters.requester_id = None
+            filters.participant_id = user.id
             filters.company_id = None; filters.module_slug = None; filters.origin = None
         skip = (page - 1) * page_size
         items, total = self.repo.list_paginated(filters, skip, page_size, sort_by, sort_order)
-        if user.role == UserRole.USER:
-            items = [r for r in items if r.requester_id == user.id or r.assignee_id == user.id]
         return items, total
 
     def get_request(self, request_id: int, user: User) -> Request:
@@ -108,6 +112,7 @@ class RequestService:
             requester_id=user.id,
         )
         request = self.repo.create(request)
+        SlaService(self.db).apply(request)
         self.history.log(request.id, user.id, HistoryAction.CRIACAO, new_value=request.title)
         return request
 
@@ -144,15 +149,32 @@ class RequestService:
             raise ForbiddenError("Apenas analistas e administradores podem alterar o status")
         self._check_version(request,payload.expected_version)
         previous = request.status
+        now = datetime.now(timezone.utc)
+        if payload.status == RequestStatus.AGUARDANDO and not (payload.reason or "").strip():
+            raise AppError("Informe o motivo da espera")
+        if payload.status == RequestStatus.CANCELADA and not (payload.reason or "").strip():
+            raise AppError("Informe o motivo do cancelamento")
         if payload.status != previous and payload.status not in self.ALLOWED_TRANSITIONS.get(previous, set()):
             raise AppError(
                 f"Transicao de status invalida: nao e possivel ir de {previous.value} para {payload.status.value}."
             )
         request.status = payload.status
         if payload.status == RequestStatus.CONCLUIDA:
-            request.completed_at = datetime.now(timezone.utc)
+            request.completed_at = now
+            request.first_resolved_at = request.first_resolved_at or now
         else:
+            if previous in (RequestStatus.CONCLUIDA, RequestStatus.CANCELADA) and payload.status == RequestStatus.ABERTA:
+                request.reopened_count += 1
             request.completed_at = None
+        sla = SlaService(self.db)
+        if payload.status == RequestStatus.AGUARDANDO:
+            request.waiting_reason = payload.reason
+            sla.pause(request, now)
+        else:
+            if previous == RequestStatus.AGUARDANDO:
+                sla.resume(request, now)
+            request.waiting_reason = None
+        request.cancellation_reason = payload.reason if payload.status == RequestStatus.CANCELADA else None
         request = self.repo.update(request)
         action = HistoryAction.ALTERACAO_STATUS
         if payload.status == RequestStatus.CONCLUIDA:
@@ -185,8 +207,10 @@ class RequestService:
             raise ForbiddenError("Apenas analistas e administradores podem atribuir responsavel")
         if payload.assignee_id is not None:
             assignee=self.db.get(User,payload.assignee_id)
-            if not assignee or not assignee.is_active or assignee.integration_identity:
+            if not assignee or not assignee.is_active or assignee.integration_identity or assignee.role not in (UserRole.ADMIN, UserRole.ANALYST):
                 raise ConflictError('Responsável indisponível')
+            if request.team_id and not self.db.scalar(select(TeamMember).where(TeamMember.team_id == request.team_id, TeamMember.user_id == assignee.id)):
+                raise ConflictError("O responsável precisa pertencer à equipe do chamado")
         self._check_version(request,payload.expected_version)
         previous = request.assignee_id
         request.assignee_id = payload.assignee_id
@@ -198,4 +222,23 @@ class RequestService:
             previous_value=str(previous) if previous else None,
             new_value=str(payload.assignee_id) if payload.assignee_id else None,
         )
+        if payload.assignee_id and payload.assignee_id != previous:
+            self.db.add(Notification(user_id=payload.assignee_id, request_id=request.id, title=f"Chamado #{request.id} atribuído a você", message=request.title, kind="ASSIGNMENT"))
+        return request
+
+    def change_team(self, request_id: int, payload: RequestTeamUpdate, user: User) -> Request:
+        request = self.get_request(request_id, user)
+        if user.role == UserRole.USER:
+            raise ForbiddenError("Apenas a equipe de atendimento pode transferir chamados")
+        self._check_version(request, payload.expected_version)
+        if payload.team_id is not None:
+            team = self.db.get(Team, payload.team_id)
+            if not team or not team.is_active:
+                raise ConflictError("Equipe indisponível")
+        previous = request.team_id
+        request.team_id = payload.team_id
+        if request.assignee_id and payload.team_id and not self.db.scalar(select(TeamMember).where(TeamMember.team_id == payload.team_id, TeamMember.user_id == request.assignee_id)):
+            request.assignee_id = None
+        request = self.repo.update(request)
+        self.history.log(request.id, user.id, HistoryAction.EDICAO_DADOS, previous_value=f"equipe:{previous}", new_value=f"equipe:{payload.team_id}")
         return request

@@ -17,6 +17,12 @@ export interface DashboardSummary {
   in_progress_requests: number
   completed_requests: number
   overdue_requests: number
+  unassigned_requests: number
+  sla_at_risk: number
+  sla_breached: number
+  sla_compliance_percent: number | null
+  average_first_response_hours: number | null
+  reopened_requests: number
   by_priority: CountByLabel[]
   by_status: CountByLabel[]
   by_category: CountByLabel[]

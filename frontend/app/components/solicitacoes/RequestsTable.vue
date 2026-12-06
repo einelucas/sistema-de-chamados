@@ -15,6 +15,7 @@ defineProps<{ items: RequestListItem[] }>()
           <th>Categoria</th>
           <th>Prioridade</th>
           <th>Status</th>
+          <th>SLA</th>
           <th>Solicitante</th>
           <th>Responsável</th>
           <th>Prazo</th>
@@ -31,10 +32,11 @@ defineProps<{ items: RequestListItem[] }>()
           <td><span class="category-pill">{{ CATEGORY_LABELS[item.category] }}</span></td>
           <td><UiPriorityBadge :priority="item.priority" /></td>
           <td><UiStatusBadge :status="item.status" /></td>
+          <td><UiSlaBadge :state="item.sla_state" /></td>
           <td>{{ item.nexotiva?.user_name || item.requester.name }}</td>
           <td>{{ item.assignee?.name || '—' }}</td>
-          <td :class="{ overdue: isOverdue(item.due_date, item.status) }">
-            {{ item.due_date ? formatDateOnly(item.due_date) : '—' }}
+          <td :class="{ overdue: item.sla_state==='BREACHED'||isOverdue(item.due_date, item.status) }">
+            {{ item.sla_resolution_due_at ? formatDateOnly(item.sla_resolution_due_at) : item.due_date ? formatDateOnly(item.due_date) : '—' }}
           </td>
           <td>{{ formatDateOnly(item.created_at) }}</td>
         </tr>

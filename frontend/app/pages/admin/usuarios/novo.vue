@@ -60,17 +60,17 @@ async function handleSubmit() {
 
         <div class="form-field">
           <label for="name">Nome completo</label>
-          <input id="name" v-model="name" type="text" autocomplete="name" placeholder="Nome e sobrenome" />
+          <input id="name" v-model="name" type="text" autocomplete="name" placeholder="Nome e sobrenome" >
           <span v-if="errors.name" class="form-error">{{ errors.name }}</span>
         </div>
         <div class="form-field">
           <label for="email">E-mail</label>
-          <input id="email" v-model="email" type="email" autocomplete="email" placeholder="nome@empresa.com" />
+          <input id="email" v-model="email" type="email" autocomplete="email" placeholder="nome@empresa.com" >
           <span v-if="errors.email" class="form-error">{{ errors.email }}</span>
         </div>
         <div class="form-field">
           <label for="password">Senha inicial</label>
-          <input id="password" v-model="password" type="password" autocomplete="new-password" placeholder="Mínimo de 6 caracteres" />
+          <input id="password" v-model="password" type="password" autocomplete="new-password" placeholder="Mínimo de 6 caracteres" >
           <span v-if="errors.password" class="form-error">{{ errors.password }}</span>
         </div>
         <div class="form-field">

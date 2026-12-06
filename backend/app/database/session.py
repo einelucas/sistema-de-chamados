@@ -4,6 +4,7 @@ from collections.abc import Generator
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm.exc import StaleDataError
 
 from app.core.config import settings
 
@@ -23,5 +24,13 @@ def get_db() -> Generator[Session, None, None]:
     db = SessionLocal()
     try:
         yield db
+        db.commit()
+    except StaleDataError as exc:
+        db.rollback()
+        from app.core.exceptions import ConflictError
+        raise ConflictError("Registro atualizado por outro usuário. Recarregue antes de salvar.") from exc
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()

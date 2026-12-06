@@ -10,8 +10,9 @@
     "preview": "nuxt preview --port 3000",
     "postinstall": "nuxt prepare",
     "typecheck": "nuxt typecheck",
+    "lint": "eslint app server nuxt.config.ts",
     "test": "vitest run",
-    "check": "pnpm typecheck && pnpm build && node tests/gateway-smoke.mjs"
+    "check": "pnpm lint && pnpm typecheck && pnpm build && node tests/gateway-smoke.mjs"
   },
   "dependencies": {
     "@mdi/js": "^7.4.47",

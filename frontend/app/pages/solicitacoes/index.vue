@@ -14,6 +14,7 @@ const filters = ref<RequestFilters>({
   status: '',
   priority: '',
   category: '',
+  queue: '',
   sort_by: 'created_at',
   sort_order: 'desc',
 })

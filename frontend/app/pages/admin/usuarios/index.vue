@@ -75,7 +75,7 @@ async function toggleActive(user: User) {
               <th>Papel</th>
               <th>Status</th>
               <th>Criado em</th>
-              <th></th>
+              <th/>
             </tr>
           </thead>
           <tbody>
@@ -92,7 +92,7 @@ async function toggleActive(user: User) {
               </td>
               <td>{{ formatDateOnly(user.created_at) }}</td>
               <td>
-                <VBtn class="hub-action-button" color="secondary" variant="text" :disabled="togglingId === user.id" @click="toggleActive(user)" type="button">
+                <VBtn class="hub-action-button" color="secondary" variant="text" :disabled="togglingId === user.id" type="button" @click="toggleActive(user)">
                   <UiIcon :name="user.is_active ? 'close' : 'check'" :size="14" /> {{ togglingId === user.id ? 'Aguarde...' : user.is_active ? 'Desativar' : 'Ativar' }}
                 </VBtn>
               </td>
