@@ -209,7 +209,7 @@ class RequestService:
             user.id,
             HistoryAction.ALTERACAO_PRIORIDADE,
             previous_value=previous.value,
-            new_value=payload.priority.value + (' — ' + payload.reason.strip() if payload.reason else ''),
+            new_value=(payload.priority.value + (' — ' + payload.reason.strip() if payload.reason else ''))[:500],
         )
         return request
 
