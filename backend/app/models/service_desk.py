@@ -1,7 +1,7 @@
 """Operational service-desk models: teams, SLA policies, notifications and audit."""
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
@@ -47,6 +47,7 @@ class SlaPolicy(Base):
     business_end_hour: Mapped[int] = mapped_column(Integer, default=18, nullable=False)
     timezone: Mapped[str] = mapped_column(String(64), default="America/Campo_Grande", nullable=False)
     weekdays: Mapped[str] = mapped_column(String(20), default="0,1,2,3,4", nullable=False)
+    holiday_dates: Mapped[list[str]] = mapped_column(JSON, default=list, server_default=text("'[]'"), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

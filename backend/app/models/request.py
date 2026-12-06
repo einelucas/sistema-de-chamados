@@ -40,6 +40,7 @@ class Request(Base):
     first_resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     sla_response_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     sla_resolution_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    sla_resolution_override_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     sla_paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     sla_paused_seconds: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"), nullable=False)
     sla_policy_id: Mapped[int | None] = mapped_column(ForeignKey("sla_policies.id", ondelete="SET NULL"), nullable=True)
@@ -69,7 +70,7 @@ class Request(Base):
     @property
     def service_code(self) -> str | None:
         from app.services.nexotiva_catalog import service_code
-        return service_code(self.description) if self.nexotiva else None
+        return (self.nexotiva.service_code or service_code(self.description)) if self.nexotiva else None
 
     @property
     def service_name(self) -> str | None:
@@ -79,7 +80,7 @@ class Request(Base):
     @property
     def operational_impact(self) -> str | None:
         from app.services.nexotiva_catalog import operational_impact
-        return operational_impact(self.description) if self.nexotiva else None
+        return (self.nexotiva.operational_impact or operational_impact(self.description)) if self.nexotiva else None
 
     @property
     def sla_state(self) -> str:

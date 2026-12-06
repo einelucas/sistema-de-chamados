@@ -19,8 +19,9 @@ def add_business_minutes(start: datetime, minutes: float, policy: SlaPolicy) -> 
     weekdays = {int(day) for day in policy.weekdays.split(",") if day.strip().isdigit()}
     if not weekdays or not 0 <= policy.business_start_hour < policy.business_end_hour <= 24:
         raise ValueError("Calendário de SLA inválido")
+    holidays = set(policy.holiday_dates or [])
     while remaining:
-        if current.weekday() not in weekdays or (policy.business_end_hour < 24 and current.hour >= policy.business_end_hour):
+        if current.date().isoformat() in holidays or current.weekday() not in weekdays or (policy.business_end_hour < 24 and current.hour >= policy.business_end_hour):
             current = (current + timedelta(days=1)).replace(hour=policy.business_start_hour, minute=0, second=0, microsecond=0)
             continue
         if current.hour < policy.business_start_hour:
@@ -46,8 +47,9 @@ def business_seconds_between(start: datetime, end: datetime, policy: SlaPolicy) 
     weekdays = {int(day) for day in policy.weekdays.split(",") if day.strip().isdigit()}
     day = start.replace(hour=0, minute=0, second=0, microsecond=0)
     total = 0.0
+    holidays = set(policy.holiday_dates or [])
     while day < end:
-        if day.weekday() in weekdays:
+        if day.weekday() in weekdays and day.date().isoformat() not in holidays:
             opening = day + timedelta(hours=policy.business_start_hour)
             closing = day + timedelta(hours=policy.business_end_hour)
             total += max(0, (min(end, closing) - max(start, opening)).total_seconds())
@@ -63,8 +65,8 @@ class SlaService:
         link = self.db.get(NexotivaTicket, request.id)
         company_id = link.company_id if link else None
         policies = list(self.db.scalars(select(SlaPolicy).where(SlaPolicy.is_active.is_(True))))
-        code = service_code(request.description) if link else None
-        matches = [p for p in policies if (p.service_code is None or p.service_code == code) and (p.priority is None or p.priority == request.priority.value) and (p.category is None or p.category == request.category.value) and (p.company_id is None or p.company_id == company_id)]
+        code = (link.service_code or service_code(request.description)) if link else None
+        matches = [p for p in policies if (p.service_code is None or p.service_code == code) and (p.priority is None or ((not code or code == "NX.002") and p.priority == request.priority.value)) and (p.category is None or p.category == request.category.value) and (p.company_id is None or p.company_id == company_id)]
         matches.sort(key=lambda p: (p.service_code is not None, p.priority is not None, p.company_id is not None, p.category is not None, -p.id), reverse=True)
         return matches[0] if matches else None
 
@@ -78,7 +80,8 @@ class SlaService:
         request.sla_policy_id = policy.id
         if request.first_response_at is None or request.sla_response_due_at is None:
             request.sla_response_due_at = add_business_minutes(start, policy.response_minutes, policy)
-        request.sla_resolution_due_at = add_business_minutes(start, policy.resolution_minutes + (request.sla_paused_seconds or 0) / 60, policy)
+        resolution_minutes = request.sla_resolution_override_minutes or policy.resolution_minutes
+        request.sla_resolution_due_at = add_business_minutes(start, resolution_minutes + (request.sla_paused_seconds or 0) / 60, policy)
 
     @staticmethod
     def state(request: Request, now: datetime | None = None) -> str:

@@ -20,4 +20,6 @@ class NexotivaTicket(Base):
     module_name: Mapped[str] = mapped_column(String(120))
     client_request_id: Mapped[str] = mapped_column(String(36))
 
+    service_code: Mapped[str | None] = mapped_column(String(12), nullable=True, index=True)
+    operational_impact: Mapped[str | None] = mapped_column(String(80), nullable=True)
     payload_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)

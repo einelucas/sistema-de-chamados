@@ -49,3 +49,12 @@ def test_pause_uses_business_seconds_and_preserves_response(db_session):
     assert request.sla_response_due_at==monday
     assert request.sla_resolution_due_at==add_business_minutes(monday,120,policy)
     assert request.sla_paused_seconds==7200
+
+def test_holiday_excluded_from_both_clocks(db_session):
+    policy=SlaPolicy(name="Com feriado",response_minutes=120,resolution_minutes=480,holiday_dates=["2026-12-07"])
+    db_session.add(policy)
+    db_session.flush()
+    friday=datetime(2026,12,4,21,tzinfo=timezone.utc)
+    tuesday=datetime(2026,12,8,13,tzinfo=timezone.utc)
+    assert add_business_minutes(friday,120,policy)==tuesday
+    assert business_seconds_between(friday,tuesday,policy)==7200

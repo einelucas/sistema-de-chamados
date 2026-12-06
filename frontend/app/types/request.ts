@@ -53,6 +53,7 @@ export interface RequestUpdatePayload {
 }
 
 export interface RequestFilters {
+  service_code?: string
   company_id?: string
   module_slug?: string
   origin?: 'nexotiva' | 'internal' | ''

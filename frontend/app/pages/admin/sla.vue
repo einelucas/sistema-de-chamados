@@ -25,9 +25,11 @@ const blank = () => ({
   business_end_hour: 18,
   timezone: 'America/Campo_Grande',
   weekdays: '0,1,2,3,4',
+  holiday_dates: [] as string[],
   is_active: true,
 })
 const form = reactive(blank())
+const holidayText = computed({get:()=>form.holiday_dates.join("\n"),set:(value:string)=>{form.holiday_dates=value.split(/[\s,;]+/).filter(Boolean)}})
 
 async function load() {
   loading.value = true
@@ -182,6 +184,7 @@ async function recalculate() {
             <VTextField v-model.number="form.business_end_hour" type="number" min="1" max="24" label="Fim do expediente" />
           </div>
           <VTextField v-model="form.timezone" label="Fuso horário IANA" hint="Ex.: America/Campo_Grande" persistent-hint />
+          <VTextarea v-model="holidayText" label="Feriados (AAAA-MM-DD)" hint="Uma data por linha; não conta no SLA" persistent-hint rows="3"/>
           <VSwitch v-model="form.is_active" label="Política ativa" color="primary" />
         </VCardText>
         <VCardActions>

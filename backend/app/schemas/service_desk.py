@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -30,12 +30,19 @@ class SlaPolicyInput(BaseModel):
     business_end_hour: int = Field(default=18, ge=1, le=24)
     timezone: str = Field(default="America/Campo_Grande", min_length=1, max_length=64)
     weekdays: str = Field(default="0,1,2,3,4", pattern=r"^[0-6](,[0-6])*$")
+    holiday_dates: list[str] = Field(default_factory=list, max_length=366)
     is_active: bool = True
 
     @model_validator(mode="after")
     def valid_window(self):
         if self.business_end_hour <= self.business_start_hour:
             raise ValueError("O fim do expediente deve ser posterior ao início")
+        try:
+            self.holiday_dates = sorted({date.fromisoformat(value).isoformat() for value in self.holiday_dates})
+        except ValueError as exc:
+            raise ValueError("Informe feriados no formato AAAA-MM-DD") from exc
+        if self.service_code and (self.timezone != "America/Campo_Grande" or not set(self.weekdays.split(",")).issubset({"0","1","2","3","4"})):
+            raise ValueError("Políticas Nexotiva usam America/Campo_Grande e dias de segunda a sexta")
         if self.resolution_minutes < self.response_minutes:
             raise ValueError("O prazo de resolução não pode ser menor que o de resposta")
         try:

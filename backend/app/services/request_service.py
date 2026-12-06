@@ -76,6 +76,7 @@ class RequestService:
         module_slug: str | None = None,
         origin: str | None = None,
         queue: str | None = None,
+        service_code: str | None = None,
     ):
         filters = RequestFilters(
             search=search,
@@ -84,7 +85,7 @@ class RequestService:
             category=category,  # type: ignore[arg-type]
             requester_id=requester_id,
             assignee_id=assignee_id,
-            company_id=company_id,module_slug=module_slug,origin=origin,queue=queue,
+            company_id=company_id,module_slug=module_slug,origin=origin,queue=queue,service_code=service_code,
         )
         # Usuario comum so pode ver solicitacoes das quais participa
         if user.role == UserRole.USER:

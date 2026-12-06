@@ -62,8 +62,8 @@ def serialize(row):
     r, link = row
     return {"id": r.id, "title": r.title, "description": r.description, "status": r.status.value,
             "priority": r.priority.value, "category": r.category.value, "module_name": link.module_name,
-            "service_code": service_code(r.description), "service_name": SERVICES.get(service_code(r.description)),
-            "operational_impact": operational_impact(r.description), "assignee_name": r.assignee.name if r.assignee else None,
+            "service_code": link.service_code or service_code(r.description), "service_name": SERVICES.get(link.service_code or service_code(r.description)),
+            "operational_impact": link.operational_impact or operational_impact(r.description), "assignee_name": r.assignee.name if r.assignee else None,
             "sla_state": SlaService.state(r), "completed_at": r.completed_at, "created_at": r.created_at, "updated_at": r.updated_at, "due_at": r.sla_resolution_due_at, "sla_response_due_at": r.sla_response_due_at, "sla_resolution_due_at": r.sla_resolution_due_at, "first_response_at": r.first_response_at}
 
 @router.get("")
@@ -258,7 +258,8 @@ def create_ticket(body: TicketInput, response: Response, db: Session = Depends(g
         db.flush()
         link = NexotivaTicket(request_id=r.id, company_id=cid, company_name=body.company_name,
                              user_id=uid, user_name=body.user_name, user_email=body.user_email,
-                             module_slug=body.module_slug, module_name=body.module_name, client_request_id=nonce, payload_hash=fingerprint(body))
+                             module_slug=body.module_slug, module_name=body.module_name, client_request_id=nonce, payload_hash=fingerprint(body),
+                             service_code=service_code(body.description), operational_impact=operational_impact(body.description))
         db.add(link)
         db.flush()
         SlaService(db).apply(r)

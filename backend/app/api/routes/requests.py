@@ -38,6 +38,7 @@ def list_requests(
     module_slug: str | None = Query(default=None, max_length=100),
     origin: str | None = Query(default=None, pattern="^(nexotiva|internal)$"),
     queue: str | None = Query(default=None, pattern="^(unassigned|overdue|at_risk)$"),
+    service_code: str | None = Query(default=None, pattern=r"^NX\.00[1-5]$"),
     sort_by: str = Query(default="created_at"),
     sort_order: str = Query(default="desc", pattern="^(asc|desc)$"),
     current_user: User = Depends(get_current_user),
@@ -45,7 +46,7 @@ def list_requests(
 ) -> PaginatedResponse[RequestListItem]:
     items, total = RequestService(db).list_requests(
         current_user, page, page_size, search, status, priority, category,
-        requester_id, assignee_id, sort_by, sort_order, company_id, module_slug, origin, queue,
+        requester_id, assignee_id, sort_by, sort_order, company_id, module_slug, origin, queue, service_code,
     )
     return PaginatedResponse(
         items=[RequestListItem.model_validate(r).model_copy(update={"sla_state": SlaService.state(r)}) for r in items],

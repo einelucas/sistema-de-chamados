@@ -25,6 +25,7 @@ class RequestFilters:
         origin: str | None = None,
         queue: str | None = None,
         participant_id: int | None = None,
+        service_code: str | None = None,
     ) -> None:
         self.search = search
         self.status = status
@@ -34,6 +35,7 @@ class RequestFilters:
         self.assignee_id = assignee_id
         self.company_id=company_id;self.module_slug=module_slug;self.origin=origin
         self.queue=queue;self.participant_id=participant_id
+        self.service_code=service_code
 
 
 class RequestRepository:
@@ -48,10 +50,12 @@ class RequestRepository:
         )
 
     def _apply_filters(self, stmt: Select, filters: RequestFilters) -> Select:
-        if filters.company_id or filters.module_slug or filters.origin:
+        if filters.company_id or filters.module_slug or filters.origin or filters.service_code:
             sub=select(NexotivaTicket.request_id).where(NexotivaTicket.request_id==Request.id)
             if filters.company_id:sub=sub.where(NexotivaTicket.company_id==filters.company_id)
             if filters.module_slug:sub=sub.where(NexotivaTicket.module_slug==filters.module_slug)
+            if filters.service_code:
+                sub=sub.where(or_(NexotivaTicket.service_code==filters.service_code, (NexotivaTicket.service_code.is_(None) & Request.description.like("Serviço: "+filters.service_code+" — %"))))
             stmt=stmt.where(~sub.exists() if filters.origin=='internal' else sub.exists())
         if filters.search:
             like = f"%{filters.search}%"
