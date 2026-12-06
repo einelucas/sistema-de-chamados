@@ -2,7 +2,7 @@
 import type { User } from './user'
 
 export type RequestCategory = 'TI' | 'MANUTENCAO' | 'RH' | 'COMPRAS' | 'ADMINISTRATIVO' | 'OUTROS'
-export type RequestPriority = 'BAIXA' | 'MEDIA' | 'ALTA' | 'CRITICA'
+export type RequestPriority = 'NAO_CLASSIFICADA' | 'BAIXA' | 'MEDIA' | 'ALTA' | 'CRITICA'
 export type RequestStatus = 'ABERTA' | 'EM_ANDAMENTO' | 'AGUARDANDO' | 'CONCLUIDA' | 'CANCELADA'
 
 export interface RequestItem {
@@ -76,6 +76,7 @@ export const CATEGORY_LABELS: Record<RequestCategory, string> = {
 }
 
 export const PRIORITY_LABELS: Record<RequestPriority, string> = {
+  NAO_CLASSIFICADA: 'Não classificada',
   BAIXA: 'Baixa',
   MEDIA: 'Média',
   ALTA: 'Alta',
