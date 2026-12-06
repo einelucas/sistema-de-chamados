@@ -9,6 +9,7 @@ class UserRole(str, enum.Enum):
 
 
 class RequestPriority(str, enum.Enum):
+    NAO_CLASSIFICADA = "NAO_CLASSIFICADA"
     BAIXA = "BAIXA"
     MEDIA = "MEDIA"
     ALTA = "ALTA"
