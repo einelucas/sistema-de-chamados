@@ -10,11 +10,12 @@ def test_nexotiva_integration_scope_and_idempotency(client, db_session, admin_us
     headers = {"Authorization": "Bearer " + settings.NEXOTIVA_INTEGRATION_TOKEN}
     body = dict(company_id=str(uuid4()), company_name="Empresa A", user_id=str(uuid4()), user_name="Cliente",
                 user_email="cliente@example.com", module_slug="financeiro", module_name="Financeiro",
-                client_request_id=str(uuid4()), title="Erro de teste", description="Detalhes do erro", category="TI", priority="MEDIA")
+                client_request_id=str(uuid4()), title="Erro de teste", description="Detalhes do erro", category="TI", priority="CRITICA")
     assert client.post(base, json=body).status_code == 401
     assert client.post(base, json=body, headers={"Authorization":"Bearer wrong"}).status_code == 401
     res = client.post(base, json=body, headers=headers)
     assert res.status_code == 201, res.text
+    assert res.json()["priority"] == "NAO_CLASSIFICADA"
     tid = res.json()["id"]
     assert client.post(base, json=body, headers=headers).json()["id"] == tid
     scope = {k:body[k] for k in ("company_id","user_id")}
