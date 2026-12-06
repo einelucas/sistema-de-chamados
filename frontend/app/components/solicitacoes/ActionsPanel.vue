@@ -6,7 +6,7 @@ import type { User } from '~/types/user'
 const props = defineProps<{ request: RequestItem; assignableUsers: User[]; teams?:{id:number;name:string;member_ids:number[]}[] }>()
 const emit = defineEmits<{
   'change-status': [status: RequestStatus]
-  'change-priority': [priority: RequestPriority]
+  'change-priority': [priority: RequestPriority, reason?: string]
   'change-assignee': [assigneeId: number | null]
   'change-team': [teamId:number|null]
   'change-status-with-reason':[status:RequestStatus,reason:string]
@@ -14,6 +14,9 @@ const emit = defineEmits<{
 
 const { isAnalystOrAdmin } = useAuth()
 const reason=ref('')
+const priorityReason=ref(''), pendingPriority=ref<RequestPriority|null>(null)
+function selectPriority(value:RequestPriority){if(value===props.request.priority)return;if(props.request.nexotiva){pendingPriority.value=value;priorityReason.value=''}else emit('change-priority',value)}
+function confirmPriority(){if(!pendingPriority.value||!priorityReason.value.trim())return;emit('change-priority',pendingPriority.value,priorityReason.value.trim());pendingPriority.value=null}
 const transitions:Record<RequestStatus,RequestStatus[]>={ABERTA:['EM_ANDAMENTO','AGUARDANDO','CANCELADA'],EM_ANDAMENTO:['AGUARDANDO','CONCLUIDA','CANCELADA','ABERTA'],AGUARDANDO:['EM_ANDAMENTO','CANCELADA','ABERTA'],CONCLUIDA:['ABERTA'],CANCELADA:['ABERTA']}
 const statusItems=computed(()=>[props.request.status,...transitions[props.request.status]].map(value=>({value,title:STATUS_LABELS[value]})))
 const selectedStatus=ref<RequestStatus>(props.request.status)
@@ -34,7 +37,8 @@ const filteredUsers=computed(()=>props.request.team?.id?props.assignableUsers.fi
     <VSelect label="Status" :items="statusItems" :model-value="selectedStatus" :disabled="!isAnalystOrAdmin" class="mb-2" @update:model-value="status($event as RequestStatus)"/>
     <div v-if="selectedStatus!==request.status&&['AGUARDANDO','CANCELADA'].includes(selectedStatus)" class="reason-box"><VTextarea v-model="reason" :label="selectedStatus==='AGUARDANDO'?'Motivo da espera':'Motivo do cancelamento'" rows="2" maxlength="500" hide-details/><VBtn color="primary" variant="flat" size="small" :disabled="!reason.trim()" @click="confirmReason">Confirmar alteração</VBtn></div>
 
-    <VSelect label="Prioridade" :items="Object.entries(PRIORITY_LABELS).map(([value,title])=>({value,title}))" :model-value="request.priority" :disabled="!isAnalystOrAdmin" class="mb-4" @update:model-value="emit('change-priority',$event as RequestPriority)"/>
+    <VSelect label="Criticidade" :items="Object.entries(PRIORITY_LABELS).filter(([value])=>value!=='NAO_CLASSIFICADA'||value===request.priority).map(([value,title])=>({value,title}))" :model-value="request.priority" :disabled="!isAnalystOrAdmin" class="mb-4" @update:model-value="selectPriority($event as RequestPriority)"/>
+    <div v-if="pendingPriority" class="reason-box"><VTextarea v-model="priorityReason" label="Justificativa da criticidade" maxlength="500" rows="2"/><VBtn :disabled="!priorityReason.trim()" @click="confirmPriority">Confirmar criticidade</VBtn></div>
 
     <VAutocomplete v-if="teams?.length" label="Equipe" :items="[{title:'Sem equipe',value:0},...teams.map(t=>({title:t.name,value:t.id}))]" :model-value="request.team?.id??0" :disabled="!isAnalystOrAdmin" class="mb-4" @update:model-value="emit('change-team',$event||null)"/>
     <VAutocomplete label="Responsável" :items="[{title:'Não atribuído',value:0},...filteredUsers.map(u=>({title:u.name,value:u.id}))]" :model-value="request.assignee?.id??0" :disabled="!isAnalystOrAdmin" :menu-props="{contentClass:'hub-searchable-select-menu'}" class="mb-4" @update:model-value="emit('change-assignee',$event||null)"/>
