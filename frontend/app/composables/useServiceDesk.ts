@@ -1,5 +1,5 @@
 export interface Team { id:number;name:string;description:string|null;is_active:boolean;member_ids:number[] }
-export interface SlaPolicy { id:number;name:string;priority:string|null;category:string|null;company_id:string|null;response_minutes:number;resolution_minutes:number;business_start_hour:number;business_end_hour:number;timezone:string;weekdays:string;is_active:boolean }
+export interface SlaPolicy { id:number;name:string;service_code:string|null;priority:string|null;category:string|null;company_id:string|null;response_minutes:number;resolution_minutes:number;business_start_hour:number;business_end_hour:number;timezone:string;weekdays:string;is_active:boolean }
 export interface CentralNotification { id:number;request_id:number|null;title:string;message:string;kind:string;read_at:string|null;created_at:string }
 
 export function useServiceDesk(){
