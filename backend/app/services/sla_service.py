@@ -41,8 +41,9 @@ class SlaService:
         link = self.db.get(NexotivaTicket, request.id)
         company_id = link.company_id if link else None
         policies = list(self.db.scalars(select(SlaPolicy).where(SlaPolicy.is_active.is_(True))))
-        matches = [p for p in policies if (p.priority is None or p.priority == request.priority.value) and (p.category is None or p.category == request.category.value) and (p.company_id is None or p.company_id == company_id)]
-        matches.sort(key=lambda p: sum(value is not None for value in (p.company_id, p.category, p.priority)), reverse=True)
+        code = request.description.split(" — ", 1)[0].removeprefix("Serviço: ") if link and request.description.startswith("Serviço: NX.") else None
+        matches = [p for p in policies if (p.service_code is None or p.service_code == code) and (p.priority is None or p.priority == request.priority.value) and (p.category is None or p.category == request.category.value) and (p.company_id is None or p.company_id == company_id)]
+        matches.sort(key=lambda p: (p.service_code is not None, sum(value is not None for value in (p.company_id, p.category, p.priority))), reverse=True)
         return matches[0] if matches else None
 
     def apply(self, request: Request, now: datetime | None = None) -> None:
@@ -50,6 +51,8 @@ class SlaService:
         if not policy:
             return
         start = now or request.created_at or datetime.now(timezone.utc)
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=timezone.utc)
         request.sla_policy_id = policy.id
         request.sla_response_due_at = add_business_minutes(start, policy.response_minutes, policy)
         request.sla_resolution_due_at = add_business_minutes(start, policy.resolution_minutes, policy)
