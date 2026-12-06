@@ -37,6 +37,7 @@ class SlaPolicy(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    service_code: Mapped[str | None] = mapped_column(String(12), nullable=True)
     priority: Mapped[str | None] = mapped_column(String(20), index=True)
     category: Mapped[str | None] = mapped_column(String(30), index=True)
     company_id: Mapped[str | None] = mapped_column(String(36), index=True)
