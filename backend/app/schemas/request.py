@@ -39,6 +39,7 @@ class RequestStatusUpdate(BaseModel):
 
 
 class RequestPriorityUpdate(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)
     expected_version: int | None = Field(default=None, ge=1)
     priority: RequestPriority
 
