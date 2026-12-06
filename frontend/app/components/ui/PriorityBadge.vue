@@ -5,6 +5,7 @@ import { PRIORITY_LABELS } from '~/types/request'
 defineProps<{ priority: RequestPriority }>()
 
 const classMap: Record<RequestPriority, string> = {
+  NAO_CLASSIFICADA: 'badge-priority-baixa',
   BAIXA: 'badge-priority-baixa',
   MEDIA: 'badge-priority-media',
   ALTA: 'badge-priority-alta',
