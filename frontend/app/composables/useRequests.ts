@@ -41,8 +41,8 @@ export function useRequests() {
     return $api<RequestItem>(`/requests/${id}/status`, { method: 'PATCH', body: { status, expected_version, reason } })
   }
 
-  function changePriority(id: number, priority: RequestPriority, expected_version?:number) {
-    return $api<RequestItem>(`/requests/${id}/priority`, { method: 'PATCH', body: { priority, expected_version } })
+  function changePriority(id: number, priority: RequestPriority, expected_version?:number, reason?:string) {
+    return $api<RequestItem>(`/requests/${id}/priority`, { method: 'PATCH', body: { priority, expected_version, reason } })
   }
 
   function changeAssignee(id: number, assignee_id: number | null, expected_version?:number) {
