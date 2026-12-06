@@ -58,3 +58,34 @@ def test_holiday_excluded_from_both_clocks(db_session):
     tuesday=datetime(2026,12,8,13,tzinfo=timezone.utc)
     assert add_business_minutes(friday,120,policy)==tuesday
     assert business_seconds_between(friday,tuesday,policy)==7200
+
+def test_resolution_adjustment_public_message_and_completion(client, db_session, admin_user, monkeypatch):
+    from tests.conftest import auth_headers
+    monkeypatch.setattr(settings, "NEXOTIVA_INTEGRATION_TOKEN", "x"*40)
+    db_session.add(SlaPolicy(name="NX.003",service_code="NX.003",response_minutes=480,resolution_minutes=7200))
+    db_session.commit()
+    scope={"company_id":str(uuid4()),"user_id":str(uuid4())}
+    headers={"Authorization":"Bearer "+"x"*40}
+    url="/api/v1/integrations/nexotiva/tickets"
+    body={**scope,"company_name":"Empresa A","user_name":"Cliente","user_email":"cliente@example.com",
+        "module_slug":"geral","module_name":"Geral","client_request_id":str(uuid4()),"title":"Novo módulo",
+        "description":"Serviço: NX.003 — Solicitar novo módulo\\n\\nObjetivo do módulo: teste","category":"OUTROS"}
+    result=client.post(url,json=body,headers=headers)
+    assert result.status_code==201,result.text
+    tid=result.json()["id"]
+    original=result.json()["sla_response_due_at"]
+    admin=auth_headers(client,admin_user.email)
+    route=f"/api/v1/requests/{tid}"
+    adjusted=client.patch(route+"/sla-resolution",headers=admin,json={"resolution_minutes":9600,"reason":"Escopo ampliado pelo cliente"})
+    assert adjusted.status_code==200,adjusted.text
+    assert adjusted.json()["sla_response_due_at"]==original
+    assert adjusted.json()["sla_resolution_override_minutes"]==9600
+    assert adjusted.json()["first_response_at"] is None
+    replies=client.get(f"{url}/{tid}/comments",headers=headers,params=scope).json()
+    assert any("Escopo ampliado" in r["content"] for r in replies)
+    assert client.patch(route+"/status",headers=admin,json={"status":"EM_ANDAMENTO"}).status_code==200
+    assert client.patch(route+"/status",headers=admin,json={"status":"CONCLUIDA"}).status_code==400
+    completed=client.patch(route+"/status",headers=admin,json={"status":"CONCLUIDA","reason":"Módulo entregue"})
+    assert completed.status_code==200,completed.text
+    assert completed.json()["first_response_at"] is not None
+    assert any("Módulo entregue" in r["content"] for r in client.get(f"{url}/{tid}/comments",headers=headers,params=scope).json())

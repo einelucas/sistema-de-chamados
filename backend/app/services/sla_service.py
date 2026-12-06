@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import and_, not_, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.nexotiva_ticket import NexotivaTicket
@@ -83,38 +83,68 @@ class SlaService:
         resolution_minutes = request.sla_resolution_override_minutes or policy.resolution_minutes
         request.sla_resolution_due_at = add_business_minutes(start, resolution_minutes + (request.sla_paused_seconds or 0) / 60, policy)
 
-    @staticmethod
-    def state(request: Request, now: datetime | None = None) -> str:
-        def utc(value: datetime | None) -> datetime | None:
-            if value is None:
-                return None
-            return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+    # Risk threshold is four elapsed hours before the computed business-time deadline.
+    RISK_WINDOW = timedelta(hours=4)
 
-        now = utc(now) or datetime.now(timezone.utc)
-        due = utc(request.sla_resolution_due_at)
-        completed_at = utc(request.completed_at)
-        if request.status.value == "CANCELADA":
+    @classmethod
+    def response_state(cls, request: Request, now: datetime | None = None) -> str:
+        now = as_utc(now) if now else datetime.now(timezone.utc)
+        if request.status.value == "CANCELADA" or not request.sla_response_due_at:
             return "NO_POLICY"
+        due = as_utc(request.sla_response_due_at)
+        if request.first_response_at:
+            return "MET" if as_utc(request.first_response_at) <= due else "BREACHED"
+        if request.status.value == "CONCLUIDA" or now > due:
+            return "BREACHED"
+        return "AT_RISK" if due <= now + cls.RISK_WINDOW else "ON_TRACK"
+
+    @classmethod
+    def resolution_state(cls, request: Request, now: datetime | None = None) -> str:
+        now = as_utc(now) if now else datetime.now(timezone.utc)
+        if request.status.value == "CANCELADA" or not request.sla_resolution_due_at:
+            return "NO_POLICY"
+        due = as_utc(request.sla_resolution_due_at)
         if request.status.value == "CONCLUIDA":
-            response_due = utc(request.sla_response_due_at)
-            first_response = utc(request.first_response_at)
-            if response_due and (not first_response or first_response > response_due):
-                return "BREACHED"
-            return "MET" if not due or (completed_at and completed_at <= due) else "BREACHED"
-        if not due:
+            return "MET" if request.completed_at and as_utc(request.completed_at) <= due else "BREACHED"
+        if request.sla_paused_at:
+            return "BREACHED" if as_utc(request.sla_paused_at) > due else "PAUSED"
+        if now > due:
+            return "BREACHED"
+        return "AT_RISK" if due <= now + cls.RISK_WINDOW else "ON_TRACK"
+
+    @classmethod
+    def state(cls, request: Request, now: datetime | None = None) -> str:
+        states = {cls.response_state(request, now), cls.resolution_state(request, now)}
+        if "BREACHED" in states:
+            return "BREACHED"
+        if "AT_RISK" in states:
+            return "AT_RISK"
+        if states == {"NO_POLICY"}:
             return "NO_POLICY"
-        response_due = utc(request.sla_response_due_at)
-        first_response = utc(request.first_response_at)
-        if response_due and (first_response or now) > response_due:
-            return "BREACHED"
-        if request.sla_paused_at is not None:
-            now = utc(request.sla_paused_at) or now
-        if due <= now:
-            return "BREACHED"
-        created_at = utc(request.created_at) or now
-        total = max(1, (due - created_at).total_seconds())
-        remaining = (due - now).total_seconds()
-        return "AT_RISK" if remaining / total <= .2 else "ON_TRACK"
+        if states.issubset({"MET", "NO_POLICY"}):
+            return "MET"
+        return "ON_TRACK"
+
+    @staticmethod
+    def active_breached(now: datetime):
+        return or_(
+            and_(Request.sla_response_due_at.is_not(None),
+                or_(and_(Request.first_response_at.is_not(None), Request.first_response_at > Request.sla_response_due_at),
+                    and_(Request.first_response_at.is_(None), Request.sla_response_due_at < now))),
+            and_(Request.sla_resolution_due_at.is_not(None),
+                or_(and_(Request.sla_paused_at.is_(None), Request.sla_resolution_due_at < now),
+                    and_(Request.sla_paused_at.is_not(None), Request.sla_resolution_due_at < Request.sla_paused_at))),
+        )
+
+    @classmethod
+    def active_at_risk(cls, now: datetime):
+        limit = now + cls.RISK_WINDOW
+        return and_(not_(cls.active_breached(now)), or_(
+            and_(Request.first_response_at.is_(None), Request.sla_response_due_at.is_not(None),
+                 Request.sla_response_due_at >= now, Request.sla_response_due_at <= limit),
+            and_(Request.sla_paused_at.is_(None), Request.sla_resolution_due_at.is_not(None),
+                 Request.sla_resolution_due_at >= now, Request.sla_resolution_due_at <= limit),
+        ))
 
     def pause(self, request: Request, now: datetime) -> None:
         if request.sla_paused_at is None:

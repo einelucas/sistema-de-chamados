@@ -45,6 +45,12 @@ class RequestPriorityUpdate(BaseModel):
     priority: RequestPriority
 
 
+class RequestSlaResolutionUpdate(BaseModel):
+    expected_version: int | None = Field(default=None, ge=1)
+    resolution_minutes: int = Field(ge=1, le=525600)
+    reason: str = Field(min_length=3, max_length=350)
+
+
 class RequestAssigneeUpdate(BaseModel):
     expected_version: int | None = Field(default=None, ge=1)
     assignee_id: int | None = None
@@ -85,6 +91,10 @@ class RequestOut(BaseModel):
     sla_response_due_at: datetime | None = None
     sla_resolution_due_at: datetime | None = None
     sla_state: str = "NO_POLICY"
+    sla_response_state: str = "NO_POLICY"
+    sla_resolution_state: str = "NO_POLICY"
+    sla_paused: bool = False
+    sla_resolution_override_minutes: int | None = None
     reopened_count: int = 0
     waiting_reason: str | None = None
     cancellation_reason: str | None = None

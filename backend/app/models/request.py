@@ -86,3 +86,17 @@ class Request(Base):
     def sla_state(self) -> str:
         from app.services.sla_service import SlaService
         return SlaService.state(self)
+
+    @property
+    def sla_response_state(self) -> str:
+        from app.services.sla_service import SlaService
+        return SlaService.response_state(self)
+
+    @property
+    def sla_resolution_state(self) -> str:
+        from app.services.sla_service import SlaService
+        return SlaService.resolution_state(self)
+
+    @property
+    def sla_paused(self) -> bool:
+        return self.sla_paused_at is not None

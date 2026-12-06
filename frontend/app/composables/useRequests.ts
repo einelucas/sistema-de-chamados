@@ -45,6 +45,10 @@ export function useRequests() {
     return $api<RequestItem>(`/requests/${id}/priority`, { method: 'PATCH', body: { priority, expected_version, reason } })
   }
 
+  function changeResolutionSla(id:number,resolution_minutes:number,reason:string,expected_version?:number){
+    return $api<RequestItem>(`/requests/${id}/sla-resolution`,{method:"PATCH",body:{resolution_minutes,reason,expected_version}})
+  }
+
   function changeAssignee(id: number, assignee_id: number | null, expected_version?:number) {
     return $api<RequestItem>(`/requests/${id}/assignee`, { method: 'PATCH', body: { assignee_id, expected_version } })
   }
@@ -61,6 +65,7 @@ export function useRequests() {
     deleteRequest,
     changeStatus,
     changePriority,
+    changeResolutionSla,
     changeAssignee,
     changeTeam,
   }

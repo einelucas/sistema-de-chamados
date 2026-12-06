@@ -27,6 +27,10 @@ export interface RequestItem {
   sla_response_due_at: string | null
   sla_resolution_due_at: string | null
   sla_state: 'NO_POLICY' | 'ON_TRACK' | 'AT_RISK' | 'BREACHED' | 'MET'
+  sla_response_state?: RequestItem['sla_state']
+  sla_resolution_state?: RequestItem['sla_state'] | 'PAUSED'
+  sla_paused?: boolean
+  sla_resolution_override_minutes?: number | null
   reopened_count: number
   waiting_reason: string | null
   cancellation_reason: string | null

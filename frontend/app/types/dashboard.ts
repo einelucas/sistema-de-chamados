@@ -21,6 +21,7 @@ export interface DashboardSummary {
   sla_at_risk: number
   sla_breached: number
   sla_compliance_percent: number | null
+  sla_first_response_compliance_percent: number | null
   average_first_response_hours: number | null
   reopened_requests: number
   by_priority: CountByLabel[]

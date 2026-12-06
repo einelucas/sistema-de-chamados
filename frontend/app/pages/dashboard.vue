@@ -105,7 +105,8 @@ const categoryChartColor = computed(() => themeStore.isDark ? '#66a8ff' : '#0284
       </section>
 
       <section class="service-level-grid" aria-label="Indicadores de nível de serviço">
-        <article class="card service-level"><span>Cumprimento de SLA</span><strong>{{summary.sla_compliance_percent===null?'Sem dados':`${summary.sla_compliance_percent}%`}}</strong><p>Chamados concluídos dentro do prazo.</p></article>
+        <article class="card service-level"><span>SLA de resolução</span><strong>{{summary.sla_compliance_percent===null?'Sem dados':`${summary.sla_compliance_percent}%`}}</strong><p>Chamados concluídos dentro do prazo.</p></article>
+        <article class="card service-level"><span>SLA de primeira resposta</span><strong>{{summary.sla_first_response_compliance_percent===null?'Sem dados':`${summary.sla_first_response_compliance_percent}%`}}</strong><p>Primeiras respostas dentro do prazo.</p></article>
         <article class="card service-level"><span>Primeira resposta</span><strong>{{summary.average_first_response_hours===null?'Sem dados':`${summary.average_first_response_hours}h`}}</strong><p>Tempo médio até a primeira interação pública.</p></article>
         <article class="card service-level"><span>Reabertos</span><strong>{{summary.reopened_requests}}</strong><p>Chamados que retornaram à operação.</p></article>
       </section>

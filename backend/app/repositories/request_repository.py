@@ -9,6 +9,7 @@ from app.core.exceptions import ConflictError
 from app.models.enums import RequestCategory, RequestPriority, RequestStatus
 from app.models.request import Request
 from app.models.nexotiva_ticket import NexotivaTicket
+from app.services.sla_service import SlaService
 
 
 class RequestFilters:
@@ -73,15 +74,12 @@ class RequestRepository:
         if filters.participant_id:
             stmt = stmt.where(or_(Request.requester_id == filters.participant_id, Request.assignee_id == filters.participant_id))
         if filters.queue == "unassigned":
-            stmt = stmt.where(Request.assignee_id.is_(None))
+            stmt = stmt.where(Request.assignee_id.is_(None), Request.status.notin_([RequestStatus.CONCLUIDA, RequestStatus.CANCELADA]))
         elif filters.queue == "overdue":
-            stmt = stmt.where(Request.sla_resolution_due_at < func.now(), Request.status.notin_([RequestStatus.CONCLUIDA, RequestStatus.CANCELADA]))
+            stmt = stmt.where(SlaService.active_breached(datetime.now(timezone.utc)), Request.status.notin_([RequestStatus.CONCLUIDA, RequestStatus.CANCELADA]))
         elif filters.queue == "at_risk":
-            risk_limit = datetime.now(timezone.utc) + timedelta(hours=4)
             stmt = stmt.where(
-                Request.sla_resolution_due_at.is_not(None),
-                Request.sla_resolution_due_at >= func.now(),
-                Request.sla_resolution_due_at <= risk_limit,
+                SlaService.active_at_risk(datetime.now(timezone.utc)),
                 Request.status.notin_([RequestStatus.CONCLUIDA, RequestStatus.CANCELADA]),
             )
         return stmt
@@ -142,8 +140,7 @@ class RequestRepository:
     def count_overdue(self, now: datetime, owner_id: int | None = None) -> int:
         stmt = select(func.count()).select_from(Request).where(
             Request.is_deleted.is_(False),
-            Request.due_date.is_not(None),
-            Request.due_date < now,
+            or_(SlaService.active_breached(now), (Request.due_date.is_not(None) & (Request.due_date < now))),
             Request.status.notin_([RequestStatus.CONCLUIDA, RequestStatus.CANCELADA]),
         )
         stmt = self._scope_to_owner(stmt, owner_id)

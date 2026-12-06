@@ -14,6 +14,7 @@ from app.schemas.request import (
     RequestOut,
     RequestPriorityUpdate,
     RequestStatusUpdate,
+    RequestSlaResolutionUpdate,
     RequestUpdate,
     RequestTeamUpdate,
 )
@@ -116,6 +117,11 @@ def change_priority(
     db: Session = Depends(get_db),
 ):
     return RequestService(db).change_priority(request_id, payload, current_user)
+
+
+@router.patch("/{request_id}/sla-resolution", response_model=RequestOut, summary="Ajusta prazo estimado de resolução")
+def change_resolution_sla(request_id: int, payload: RequestSlaResolutionUpdate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return RequestService(db).change_resolution_sla(request_id, payload, current_user)
 
 
 @router.patch("/{request_id}/assignee", response_model=RequestOut, summary="Atribui um responsavel a solicitacao")

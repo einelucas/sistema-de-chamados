@@ -1,5 +1,6 @@
 """Regras de negocio de solicitacoes: criacao, atualizacao, transicoes de status, permissoes."""
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
@@ -8,18 +9,19 @@ from app.models.user import User
 from app.models.nexotiva_ticket import NexotivaTicket
 from app.models.enums import HistoryAction, RequestStatus, UserRole
 from app.models.request import Request
-from app.models.user import User
+from app.models.comment import Comment
 from app.repositories.request_repository import RequestFilters, RequestRepository
 from app.schemas.request import (
     RequestAssigneeUpdate,
     RequestCreate,
     RequestPriorityUpdate,
     RequestStatusUpdate,
+    RequestSlaResolutionUpdate,
     RequestUpdate,
     RequestTeamUpdate,
 )
 from app.services.history_service import HistoryService
-from app.services.sla_service import SlaService
+from app.services.sla_service import SlaService, as_utc
 from app.services.nexotiva_catalog import service_code
 from app.models.service_desk import Notification, Team, TeamMember
 from sqlalchemy import select
@@ -124,8 +126,11 @@ class RequestService:
             raise ForbiddenError("Voce nao tem permissao para editar esta solicitacao")
         self._check_version(request,payload.expected_version)
         data = payload.model_dump(exclude_unset=True,exclude={'expected_version'})
-        if self.db.get(NexotivaTicket, request.id) and "description" in data and data["description"] != request.description:
-            raise ConflictError("A descrição original da Nexotiva deve ser preservada; use comentários para complementar.")
+        if self.db.get(NexotivaTicket, request.id):
+            if "description" in data and data["description"] != request.description:
+                raise ConflictError("A descrição original da Nexotiva deve ser preservada; use comentários para complementar.")
+            if "due_date" in data and data["due_date"] != request.due_date:
+                raise ConflictError("Use o ajuste de SLA com justificativa para alterar o prazo.")
         changed_fields = []
         for field, value in data.items():
             if getattr(request, field) != value:
@@ -154,6 +159,11 @@ class RequestService:
         self._check_version(request,payload.expected_version)
         previous = request.status
         now = datetime.now(timezone.utc)
+        integrated = self.db.get(NexotivaTicket, request.id) is not None
+        if payload.status == previous and previous in (RequestStatus.CONCLUIDA, RequestStatus.CANCELADA):
+            return request
+        if integrated and payload.status == RequestStatus.CONCLUIDA and not (payload.reason or "").strip():
+            raise AppError("Informe a resolução pública do chamado")
         if payload.status == RequestStatus.AGUARDANDO and not (payload.reason or "").strip():
             raise AppError("Informe o motivo da espera")
         if payload.status == RequestStatus.CANCELADA and not (payload.reason or "").strip():
@@ -166,6 +176,9 @@ class RequestService:
         if payload.status == RequestStatus.CONCLUIDA:
             request.completed_at = now
             request.first_resolved_at = request.first_resolved_at or now
+            if integrated:
+                self.db.add(Comment(request_id=request.id, author_id=user.id, content="Resolução: "+payload.reason.strip(), public_reply=True))
+                request.first_response_at = request.first_response_at or now
         else:
             if previous in (RequestStatus.CONCLUIDA, RequestStatus.CANCELADA) and payload.status == RequestStatus.ABERTA:
                 request.reopened_count += 1
@@ -204,7 +217,7 @@ class RequestService:
             raise ConflictError('Selecione uma criticidade válida')
         request.priority = payload.priority
         old_response, old_resolution = request.sla_response_due_at, request.sla_resolution_due_at
-        if link and service_code(request.description) == "NX.002":
+        if link and (link.service_code or service_code(request.description)) == "NX.002":
             SlaService(self.db).apply(request)
         request = self.repo.update(request)
         if (old_response, old_resolution) != (request.sla_response_due_at, request.sla_resolution_due_at):
@@ -216,6 +229,42 @@ class RequestService:
             previous_value=previous.value,
             new_value=(payload.priority.value + (' — ' + payload.reason.strip() if payload.reason else ''))[:500],
         )
+        return request
+
+    def change_resolution_sla(self, request_id: int, payload: RequestSlaResolutionUpdate, user: User) -> Request:
+        request = self.get_request(request_id, user)
+        if user.role not in (UserRole.ADMIN, UserRole.ANALYST):
+            raise ForbiddenError("Apenas a equipe de atendimento pode ajustar o SLA")
+        self._check_version(request, payload.expected_version)
+        if request.service_code not in ("NX.003", "NX.004"):
+            raise ConflictError("Ajuste individual permitido somente para novos módulos e melhorias")
+        if request.status in (RequestStatus.CONCLUIDA, RequestStatus.CANCELADA):
+            raise ConflictError("Chamado encerrado")
+        if request.sla_paused_at is not None:
+            raise ConflictError("Retome o atendimento antes de ajustar o prazo")
+        reason = payload.reason.strip()
+        if len(reason) < 3:
+            raise AppError("Informe uma justificativa válida")
+        sla = SlaService(self.db)
+        policy = sla.select_policy(request)
+        if not policy:
+            raise ConflictError("Chamado sem política de SLA ativa")
+        if payload.resolution_minutes < policy.response_minutes:
+            raise AppError("Resolução não pode ser menor que o SLA de primeira resposta")
+        previous = request.sla_resolution_due_at
+        previous_minutes = request.sla_resolution_override_minutes
+        request.sla_resolution_override_minutes = payload.resolution_minutes
+        sla.apply(request)
+        if previous == request.sla_resolution_due_at and previous_minutes == payload.resolution_minutes:
+            return request
+        # Notices are public, but do not count as the first support response.
+        due = as_utc(request.sla_resolution_due_at).astimezone(ZoneInfo("America/Campo_Grande"))
+        self.db.add(Comment(request_id=request.id, author_id=user.id, public_reply=True,
+            content=f"Prazo estimado de resolução atualizado para {due:%d/%m/%Y %H:%M} (Campo Grande). Justificativa: {reason}"))
+        self.repo.update(request)
+        self.history.log(request.id, user.id, HistoryAction.EDICAO_DADOS,
+            previous_value=f"SLA resolução: {previous}",
+            new_value=f"SLA resolução: {request.sla_resolution_due_at} — {reason}"[:500])
         return request
 
     def change_assignee(self, request_id: int, payload: RequestAssigneeUpdate, user: User) -> Request:

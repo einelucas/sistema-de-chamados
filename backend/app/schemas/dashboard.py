@@ -26,6 +26,7 @@ class DashboardSummary(BaseModel):
     sla_at_risk: int
     sla_breached: int
     sla_compliance_percent: float | None
+    sla_first_response_compliance_percent: float | None = None
     average_first_response_hours: float | None
     reopened_requests: int
     by_priority: list[CountByLabel]

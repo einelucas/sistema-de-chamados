@@ -23,6 +23,7 @@ from app.models.comment import Comment
 from app.models.attachment import Attachment
 from app.models.nexotiva_ticket import NexotivaTicket
 from app.models.request import Request
+from app.models.service_desk import Notification
 from app.models.user import User
 from app.services.sla_service import SlaService
 from app.services.nexotiva_catalog import SERVICES, service_code, operational_impact
@@ -64,7 +65,7 @@ def serialize(row):
             "priority": r.priority.value, "category": r.category.value, "module_name": link.module_name,
             "service_code": link.service_code or service_code(r.description), "service_name": SERVICES.get(link.service_code or service_code(r.description)),
             "operational_impact": link.operational_impact or operational_impact(r.description), "assignee_name": r.assignee.name if r.assignee else None,
-            "sla_state": SlaService.state(r), "completed_at": r.completed_at, "created_at": r.created_at, "updated_at": r.updated_at, "due_at": r.sla_resolution_due_at, "sla_response_due_at": r.sla_response_due_at, "sla_resolution_due_at": r.sla_resolution_due_at, "first_response_at": r.first_response_at}
+            "sla_state": SlaService.state(r), "sla_response_state": SlaService.response_state(r), "sla_resolution_state": SlaService.resolution_state(r), "sla_paused": r.sla_paused_at is not None, "completed_at": r.completed_at, "created_at": r.created_at, "updated_at": r.updated_at, "due_at": r.sla_resolution_due_at, "sla_response_due_at": r.sla_response_due_at, "sla_resolution_due_at": r.sla_resolution_due_at, "first_response_at": r.first_response_at}
 
 @router.get("")
 def list_tickets(response: Response, company_id: UUID | Literal["account"], user_id: UUID,
@@ -152,6 +153,8 @@ def post_reply(ticket_id:int,body:ReplyInput,response:Response,company_id:UUID|L
         c=Comment(request_id=r.id,author_id=r.requester_id,content=body.content,public_reply=True,client_request_id=nonce)
         db.add(c)
         db.add(RequestHistory(request_id=r.id,user_id=r.requester_id,action=HistoryAction.COMENTARIO_ADICIONADO))
+        if r.assignee_id:
+            db.add(Notification(user_id=r.assignee_id,request_id=r.id,title=f"Resposta do cliente no chamado #{r.id}",message=body.content[:180],kind="COMMENT"))
         if r.status == RequestStatus.AGUARDANDO and r.sla_paused_at is not None:
             from datetime import datetime, timezone
             SlaService(db).resume(r, datetime.now(timezone.utc))

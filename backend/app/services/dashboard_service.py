@@ -16,6 +16,7 @@ from app.models.user import User
 from app.repositories.request_repository import RequestRepository
 from app.schemas.dashboard import CountByLabel, DashboardSummary, PeriodCount
 from app.schemas.request import RequestListItem
+from app.services.sla_service import SlaService
 
 
 class DashboardService:
@@ -35,10 +36,12 @@ class DashboardService:
         if owner_id is not None: scope.append(or_(Request.requester_id == owner_id, Request.assignee_id == owner_id))
         active = [Request.status.notin_([RequestStatus.CONCLUIDA, RequestStatus.CANCELADA])]
         unassigned = self.repo.db.scalar(select(func.count()).select_from(Request).where(*scope, *active, Request.assignee_id.is_(None))) or 0
-        breached = self.repo.db.scalar(select(func.count()).select_from(Request).where(*scope, *active, Request.sla_resolution_due_at.is_not(None), Request.sla_resolution_due_at < now)) or 0
-        at_risk = self.repo.db.scalar(select(func.count()).select_from(Request).where(*scope, *active, Request.sla_resolution_due_at.is_not(None), Request.sla_resolution_due_at >= now, Request.sla_resolution_due_at <= now + timedelta(hours=4))) or 0
+        breached = self.repo.db.scalar(select(func.count()).select_from(Request).where(*scope, *active, SlaService.active_breached(now))) or 0
+        at_risk = self.repo.db.scalar(select(func.count()).select_from(Request).where(*scope, *active, SlaService.active_at_risk(now))) or 0
         resolved_sla = list(self.repo.db.execute(select(Request.completed_at, Request.sla_resolution_due_at).where(*scope, Request.completed_at.is_not(None), Request.sla_resolution_due_at.is_not(None))).all())
         compliance = round(100 * sum(1 for completed, due in resolved_sla if completed <= due) / len(resolved_sla), 1) if resolved_sla else None
+        response_sla = list(self.repo.db.execute(select(Request.first_response_at, Request.sla_response_due_at).where(*scope, Request.sla_response_due_at.is_not(None), Request.status != RequestStatus.CANCELADA, or_(Request.first_response_at.is_not(None), Request.sla_response_due_at < now, Request.status == RequestStatus.CONCLUIDA))).all())
+        response_compliance = round(100 * sum(1 for responded, due in response_sla if responded is not None and responded <= due) / len(response_sla), 1) if response_sla else None
         response_rows = list(self.repo.db.execute(select(Request.created_at, Request.first_response_at).where(*scope, Request.first_response_at.is_not(None))).all())
         avg_response = round(sum((responded-created).total_seconds()/3600 for created, responded in response_rows)/len(response_rows), 2) if response_rows else None
         reopened = self.repo.db.scalar(select(func.count()).select_from(Request).where(*scope, Request.reopened_count > 0)) or 0
@@ -72,6 +75,7 @@ class DashboardService:
             sla_at_risk=at_risk,
             sla_breached=breached,
             sla_compliance_percent=compliance,
+            sla_first_response_compliance_percent=response_compliance,
             average_first_response_hours=avg_response,
             reopened_requests=reopened,
             by_priority=by_priority,

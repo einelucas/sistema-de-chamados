@@ -9,7 +9,7 @@ definePageMeta({ middleware: 'auth' })
 const route = useRoute()
 const requestId = Number(route.params.id)
 
-const { getRequest, deleteRequest, changeStatus, changePriority, changeAssignee, changeTeam } = useRequests()
+const { getRequest, deleteRequest, changeStatus, changePriority, changeAssignee, changeTeam, changeResolutionSla } = useRequests()
 const { listUsers } = useUsers()
 const { user, isAnalystOrAdmin, isAdmin } = useAuth()
 const toast = useToast()
@@ -86,6 +86,13 @@ async function handlePriorityChange(priority: RequestPriority, reason?:string) {
     toast.error(extractErrorMessage(error))
     await load(true)
   } finally {busy.value=false}
+}
+
+async function handleResolutionSla(minutes:number,reason:string){
+  if(!request.value||busy.value)return
+  busy.value=true;generation++
+  try{request.value=await changeResolutionSla(request.value.id,minutes,reason,request.value.version);toast.success("Prazo atualizado e comunicado ao cliente.")}
+  catch(error){toast.error(extractErrorMessage(error));await load(true)}finally{busy.value=false}
 }
 
 async function handleAssigneeChange(assigneeId: number | null) {
@@ -190,6 +197,7 @@ async function confirmDelete() {
                 </div>
               </div>
               <div class="meta-item"><div><span class="meta-label">Prazo de primeira resposta</span><p>{{ request.sla_response_due_at ? formatDate(request.sla_response_due_at) : "Sem política aplicada" }}</p></div></div>
+              <VAlert v-if="request.sla_paused" type="info" variant="tonal" density="compact">Resolução pausada por pendência do cliente. A primeira resposta continua contando.</VAlert>
               <div class="meta-item"><div><span class="meta-label">Primeira resposta registrada</span><p>{{ request.first_response_at ? formatDate(request.first_response_at) : "Pendente" }}</p></div></div>
               <div class="meta-item"><span class="meta-icon"><UiIcon name="team" :size="17" /></span><div><span class="meta-label">Equipe</span><p>{{request.team?.name||'Não definida'}}</p></div></div>
               <div class="meta-item"><span class="meta-icon"><UiIcon name="timer" :size="17" /></span><div><span class="meta-label">Situação do SLA</span><p><UiSlaBadge :state="request.sla_state"/></p></div></div>
@@ -217,6 +225,7 @@ async function confirmDelete() {
             @change-status="handleStatusChange"
             @change-status-with-reason="handleStatusChange"
             @change-priority="handlePriorityChange"
+            @change-resolution-sla="handleResolutionSla"
             @change-assignee="handleAssigneeChange"
             @change-team="handleTeamChange"
           />

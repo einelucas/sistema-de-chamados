@@ -9,6 +9,7 @@ const emit = defineEmits<{
   'change-priority': [priority: RequestPriority, reason?: string]
   'change-assignee': [assigneeId: number | null]
   'change-team': [teamId:number|null]
+  'change-resolution-sla': [minutes:number, reason:string]
   'change-status-with-reason':[status:RequestStatus,reason:string,waitingForCustomer:boolean]
 }>()
 
@@ -21,7 +22,11 @@ const transitions:Record<RequestStatus,RequestStatus[]>={ABERTA:['EM_ANDAMENTO',
 const statusItems=computed(()=>[props.request.status,...transitions[props.request.status]].map(value=>({value,title:STATUS_LABELS[value]})))
 const selectedStatus=ref<RequestStatus>(props.request.status)
 watch(()=>props.request.status,value=>{selectedStatus.value=value;reason.value='';waitingForCustomer.value=false})
-function status(value:RequestStatus){selectedStatus.value=value;if(['AGUARDANDO','CANCELADA'].includes(value))return;emit('change-status',value)}
+function requiresReason(value:RequestStatus){return ['AGUARDANDO','CANCELADA'].includes(value)||(!!props.request.nexotiva&&value==='CONCLUIDA')}
+function status(value:RequestStatus){selectedStatus.value=value;if(requiresReason(value))return;emit('change-status',value)}
+const resolutionMinutes=ref<number|null>(null), resolutionReason=ref('')
+const canAdjustResolution=computed(()=>isAnalystOrAdmin.value&&['NX.003','NX.004'].includes(props.request.service_code??'')&&!['CONCLUIDA','CANCELADA'].includes(props.request.status)&&!props.request.sla_paused)
+function adjustResolution(){const minutes=Number(resolutionMinutes.value);if(Number.isInteger(minutes)&&minutes>0&&minutes<=525600&&resolutionReason.value.trim().length>=3)emit('change-resolution-sla',minutes,resolutionReason.value.trim())}
 function confirmReason(){if(!reason.value.trim())return;emit('change-status-with-reason',selectedStatus.value,reason.value.trim(),selectedStatus.value==='AGUARDANDO'&&waitingForCustomer.value)}
 const filteredUsers=computed(()=>props.request.team?.id?props.assignableUsers.filter(u=>props.teams?.find(t=>t.id===props.request.team?.id)?.member_ids.includes(u.id)):props.assignableUsers)
 
@@ -35,11 +40,12 @@ const filteredUsers=computed(()=>props.request.team?.id?props.assignableUsers.fi
     </div>
 
     <VSelect label="Status" :items="statusItems" :model-value="selectedStatus" :disabled="!isAnalystOrAdmin" class="mb-2" @update:model-value="status($event as RequestStatus)"/>
-    <div v-if="selectedStatus!==request.status&&['AGUARDANDO','CANCELADA'].includes(selectedStatus)" class="reason-box"><VTextarea v-model="reason" :label="selectedStatus==='AGUARDANDO'?'Motivo da espera':'Motivo do cancelamento'" rows="2" maxlength="200" hide-details/><VCheckbox v-if="selectedStatus==='AGUARDANDO'" v-model="waitingForCustomer" label="Pendência efetiva do cliente (pausar resolução)" hide-details/><VBtn color="primary" variant="flat" size="small" :disabled="!reason.trim()" @click="confirmReason">Confirmar alteração</VBtn></div>
+    <div v-if="selectedStatus!==request.status&&requiresReason(selectedStatus)" class="reason-box"><VTextarea v-model="reason" :label="selectedStatus==='AGUARDANDO'?'Motivo da espera':selectedStatus==='CONCLUIDA'?'Resolução (mensagem pública ao cliente)':'Motivo do cancelamento'" rows="2" :maxlength="selectedStatus==='AGUARDANDO'?200:500" hide-details/><VCheckbox v-if="selectedStatus==='AGUARDANDO'" v-model="waitingForCustomer" label="Pendência efetiva do cliente (pausar resolução)" hide-details/><VBtn color="primary" variant="flat" size="small" :disabled="!reason.trim()" @click="confirmReason">Confirmar alteração</VBtn></div>
 
     <VSelect label="Criticidade" :items="Object.entries(PRIORITY_LABELS).filter(([value])=>value!=='NAO_CLASSIFICADA'||value===request.priority).map(([value,title])=>({value,title}))" :model-value="request.priority" :disabled="!isAnalystOrAdmin" class="mb-4" @update:model-value="selectPriority($event as RequestPriority)"/>
     <div v-if="pendingPriority" class="reason-box"><VTextarea v-model="priorityReason" label="Justificativa da criticidade" maxlength="500" rows="2"/><VBtn :disabled="!priorityReason.trim()" @click="confirmPriority">Confirmar criticidade</VBtn></div>
 
+    <div v-if="canAdjustResolution" class="reason-box"><strong>Ajustar prazo de resolução</strong><VTextField v-model.number="resolutionMinutes" type="number" min="1" max="525600" label="Novo total de minutos úteis desde a abertura"/><VTextarea v-model="resolutionReason" label="Justificativa pública ao cliente" rows="2" maxlength="350"/><VBtn :disabled="!resolutionMinutes||resolutionReason.trim().length<3" color="primary" variant="flat" @click="adjustResolution">Atualizar prazo</VBtn></div>
     <VAutocomplete v-if="teams?.length" label="Equipe" :items="[{title:'Sem equipe',value:0},...teams.map(t=>({title:t.name,value:t.id}))]" :model-value="request.team?.id??0" :disabled="!isAnalystOrAdmin" class="mb-4" @update:model-value="emit('change-team',$event||null)"/>
     <VAutocomplete label="Responsável" :items="[{title:'Não atribuído',value:0},...filteredUsers.map(u=>({title:u.name,value:u.id}))]" :model-value="request.assignee?.id??0" :disabled="!isAnalystOrAdmin" :menu-props="{contentClass:'hub-searchable-select-menu'}" class="mb-4" @update:model-value="emit('change-assignee',$event||null)"/>
 
