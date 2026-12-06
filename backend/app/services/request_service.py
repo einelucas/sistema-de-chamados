@@ -1,5 +1,5 @@
 """Regras de negocio de solicitacoes: criacao, atualizacao, transicoes de status, permissoes."""
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -190,14 +190,26 @@ class RequestService:
             raise ForbiddenError("Apenas analistas e administradores podem alterar a prioridade")
         self._check_version(request,payload.expected_version)
         previous = request.priority
+        link = self.db.get(NexotivaTicket, request.id)
+        if link and (not payload.reason or not payload.reason.strip()):
+            raise ConflictError('Informe a justificativa da criticidade')
+        if link and payload.priority.value == 'NAO_CLASSIFICADA':
+            raise ConflictError('Selecione uma criticidade válida')
         request.priority = payload.priority
+        if link and request.description.startswith('Serviço: NX.002 — '):
+            old_response = request.sla_response_due_at
+            SlaService(self.db).apply(request)
+            if old_response is not None:
+                request.sla_response_due_at = old_response
+            if request.sla_resolution_due_at and request.sla_paused_seconds:
+                request.sla_resolution_due_at += timedelta(seconds=request.sla_paused_seconds)
         request = self.repo.update(request)
         self.history.log(
             request.id,
             user.id,
             HistoryAction.ALTERACAO_PRIORIDADE,
             previous_value=previous.value,
-            new_value=payload.priority.value,
+            new_value=payload.priority.value + (' — ' + payload.reason.strip() if payload.reason else ''),
         )
         return request
 
