@@ -15,6 +15,7 @@ const recalculating = ref(false)
 const blank = () => ({
   id: 0,
   name: '',
+  service_code: null as string | null,
   priority: null as string | null,
   category: null as string | null,
   company_id: null as string | null,
@@ -168,7 +169,7 @@ async function recalculate() {
         <VCardText class="form">
           <VTextField v-model="form.name" label="Nome" maxlength="120" />
           <div class="row">
-            <VSelect v-model="form.priority" label="Prioridade" clearable :items="Object.entries(PRIORITY_LABELS).map(([value, title]) => ({ value, title }))" />
+            <VSelect v-model="form.service_code" label="Serviço Nexotiva" clearable :items="['NX.001','NX.002','NX.003','NX.004','NX.005']"/><VSelect v-model="form.priority" label="Prioridade" clearable :items="Object.entries(PRIORITY_LABELS).map(([value, title]) => ({ value, title }))" />
             <VSelect v-model="form.category" label="Categoria" clearable :items="Object.entries(CATEGORY_LABELS).map(([value, title]) => ({ value, title }))" />
           </div>
           <VTextField v-model="form.company_id" label="ID da empresa (opcional)" clearable />
