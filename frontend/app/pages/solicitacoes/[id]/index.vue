@@ -76,11 +76,11 @@ async function handleStatusChange(status: RequestStatus,reason?:string) {
 
 async function handleTeamChange(teamId:number|null){if(!request.value||busy.value)return;busy.value=true;try{request.value=await changeTeam(request.value.id,teamId,request.value.version);toast.success('Equipe atualizada.')}catch(error){toast.error(extractErrorMessage(error));await load(true)}finally{busy.value=false}}
 
-async function handlePriorityChange(priority: RequestPriority) {
+async function handlePriorityChange(priority: RequestPriority, reason?:string) {
   if (!request.value || busy.value) return
   busy.value=true;generation++
   try {
-    request.value = await changePriority(request.value.id, priority, request.value.version)
+    request.value = await changePriority(request.value.id, priority, request.value.version, reason)
     toast.success('Prioridade atualizada.')
   } catch (error) {
     toast.error(extractErrorMessage(error))
