@@ -9,6 +9,9 @@ export interface RequestItem {
   id: number
   version: number
   nexotiva?: { company_id:string; company_name:string; user_name:string; user_email:string; module_slug:string; module_name:string } | null
+  service_code?: string | null
+  service_name?: string | null
+  operational_impact?: string | null
   title: string
   description: string
   category: RequestCategory

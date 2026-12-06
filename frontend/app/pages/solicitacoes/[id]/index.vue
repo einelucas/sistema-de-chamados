@@ -62,11 +62,11 @@ const canDelete = computed(() => {
   return !request.value.nexotiva && (isAdmin.value || request.value.requester.id === user.value.id)
 })
 
-async function handleStatusChange(status: RequestStatus,reason?:string) {
+async function handleStatusChange(status: RequestStatus,reason?:string,waitingForCustomer=false) {
   if (!request.value || busy.value) return
   busy.value=true;generation++
   try {
-    request.value = await changeStatus(request.value.id, status, request.value.version,reason)
+    request.value = await changeStatus(request.value.id, status, request.value.version,reason,waitingForCustomer)
     toast.success('Status atualizado.')
   } catch (error) {
     toast.error(extractErrorMessage(error))
@@ -160,6 +160,8 @@ async function confirmDelete() {
               <div><h2>Visão geral</h2><p>Contexto e informações principais do atendimento.</p></div>
             </div>
 
+            <VAlert v-if="request.operational_impact" type="warning" variant="tonal" class="mb-3"><strong>Impacto informado pelo cliente:</strong> {{ request.operational_impact }}</VAlert>
+            <div v-if="request.service_code" class="mb-3"><strong>{{ request.service_code }} · {{ request.service_name }}</strong></div>
             <div class="description-block">
               <span class="meta-label">Descrição</span>
               <p class="description">{{ request.description }}</p>
@@ -187,6 +189,8 @@ async function confirmDelete() {
                   </p>
                 </div>
               </div>
+              <div class="meta-item"><div><span class="meta-label">Prazo de primeira resposta</span><p>{{ request.sla_response_due_at ? formatDate(request.sla_response_due_at) : "Sem política aplicada" }}</p></div></div>
+              <div class="meta-item"><div><span class="meta-label">Primeira resposta registrada</span><p>{{ request.first_response_at ? formatDate(request.first_response_at) : "Pendente" }}</p></div></div>
               <div class="meta-item"><span class="meta-icon"><UiIcon name="team" :size="17" /></span><div><span class="meta-label">Equipe</span><p>{{request.team?.name||'Não definida'}}</p></div></div>
               <div class="meta-item"><span class="meta-icon"><UiIcon name="timer" :size="17" /></span><div><span class="meta-label">Situação do SLA</span><p><UiSlaBadge :state="request.sla_state"/></p></div></div>
               <div v-if="request.completed_at" class="meta-item">

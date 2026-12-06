@@ -37,8 +37,8 @@ export function useRequests() {
     return $api<MessageResponse>(`/requests/${id}`, { method: 'DELETE' })
   }
 
-  function changeStatus(id: number, status: RequestStatus, expected_version?:number, reason?:string) {
-    return $api<RequestItem>(`/requests/${id}/status`, { method: 'PATCH', body: { status, expected_version, reason } })
+  function changeStatus(id: number, status: RequestStatus, expected_version?:number, reason?:string, waiting_for_customer=false) {
+    return $api<RequestItem>(`/requests/${id}/status`, { method: 'PATCH', body: { status, expected_version, reason, waiting_for_customer } })
   }
 
   function changePriority(id: number, priority: RequestPriority, expected_version?:number, reason?:string) {

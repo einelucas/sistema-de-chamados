@@ -35,6 +35,7 @@ class RequestUpdate(BaseModel):
 class RequestStatusUpdate(BaseModel):
     expected_version: int | None = Field(default=None, ge=1)
     status: RequestStatus
+    waiting_for_customer: bool = False
     reason: str | None = Field(default=None, max_length=500)
 
 
@@ -66,6 +67,9 @@ class RequestOut(BaseModel):
     id: int
     version: int
     nexotiva: NexotivaMetadata | None = None
+    service_code: str | None = None
+    service_name: str | None = None
+    operational_impact: str | None = None
     title: str
     description: str
     category: RequestCategory
@@ -94,6 +98,9 @@ class RequestListItem(BaseModel):
     id: int
     version: int
     nexotiva: NexotivaMetadata | None = None
+    service_code: str | None = None
+    service_name: str | None = None
+    operational_impact: str | None = None
     title: str
     category: RequestCategory
     priority: RequestPriority

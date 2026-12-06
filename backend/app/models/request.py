@@ -67,6 +67,21 @@ class Request(Base):
     attachments = relationship("Attachment", back_populates="request", cascade="all, delete-orphan")
 
     @property
+    def service_code(self) -> str | None:
+        from app.services.nexotiva_catalog import service_code
+        return service_code(self.description) if self.nexotiva else None
+
+    @property
+    def service_name(self) -> str | None:
+        from app.services.nexotiva_catalog import SERVICES
+        return SERVICES.get(self.service_code)
+
+    @property
+    def operational_impact(self) -> str | None:
+        from app.services.nexotiva_catalog import operational_impact
+        return operational_impact(self.description) if self.nexotiva else None
+
+    @property
     def sla_state(self) -> str:
         from app.services.sla_service import SlaService
         return SlaService.state(self)

@@ -25,7 +25,7 @@ defineProps<{ items: RequestListItem[] }>()
       <tbody>
         <tr v-for="item in items" :key="item.id" class="row-link" @click="navigateTo(`/solicitacoes/${item.id}`)">
           <td class="title-cell">
-            <span>#{{ item.id }}</span>
+            <span>#{{ item.id }}<template v-if="item.service_code"> · {{ item.service_code }} {{ item.service_name }}</template></span>
             <strong>{{ item.title }}</strong>
           </td>
           <td><template v-if="item.nexotiva"><strong>{{item.nexotiva.company_name}}</strong><div>{{item.nexotiva.module_name}}</div></template><span v-else>Interno</span></td>

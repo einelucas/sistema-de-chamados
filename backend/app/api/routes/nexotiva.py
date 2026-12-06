@@ -64,7 +64,7 @@ def serialize(row):
             "priority": r.priority.value, "category": r.category.value, "module_name": link.module_name,
             "service_code": service_code(r.description), "service_name": SERVICES.get(service_code(r.description)),
             "operational_impact": operational_impact(r.description), "assignee_name": r.assignee.name if r.assignee else None,
-            "completed_at": r.completed_at, "created_at": r.created_at, "updated_at": r.updated_at, "due_at": r.sla_resolution_due_at, "sla_response_due_at": r.sla_response_due_at, "sla_resolution_due_at": r.sla_resolution_due_at, "first_response_at": r.first_response_at}
+            "sla_state": SlaService.state(r), "completed_at": r.completed_at, "created_at": r.created_at, "updated_at": r.updated_at, "due_at": r.sla_resolution_due_at, "sla_response_due_at": r.sla_response_due_at, "sla_resolution_due_at": r.sla_resolution_due_at, "first_response_at": r.first_response_at}
 
 @router.get("")
 def list_tickets(response: Response, company_id: UUID | Literal["account"], user_id: UUID,

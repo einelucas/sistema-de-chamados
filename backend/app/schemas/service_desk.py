@@ -20,8 +20,7 @@ class TeamOut(BaseModel):
 
 class SlaPolicyInput(BaseModel):
     name: str = Field(min_length=2, max_length=120)
-    service_code: str | None = Field(default=None, pattern=r'^NX\.00[1-5]
-    category: str | None = None
+    service_code: str | None = Field(default=None, pattern=r'^NX\.00[1-5] str | None = None
     company_id: str | None = Field(default=None, max_length=36)
     response_minutes: int = Field(ge=1, le=525600)
     resolution_minutes: int = Field(ge=1, le=525600)

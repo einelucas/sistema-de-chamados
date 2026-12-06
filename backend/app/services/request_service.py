@@ -123,6 +123,8 @@ class RequestService:
             raise ForbiddenError("Voce nao tem permissao para editar esta solicitacao")
         self._check_version(request,payload.expected_version)
         data = payload.model_dump(exclude_unset=True,exclude={'expected_version'})
+        if self.db.get(NexotivaTicket, request.id) and "description" in data and data["description"] != request.description:
+            raise ConflictError("A descrição original da Nexotiva deve ser preservada; use comentários para complementar.")
         changed_fields = []
         for field, value in data.items():
             if getattr(request, field) != value:
@@ -170,7 +172,10 @@ class RequestService:
         sla = SlaService(self.db)
         if payload.status == RequestStatus.AGUARDANDO:
             request.waiting_reason = payload.reason[:200] if payload.reason else None
-            sla.pause(request, now)
+            if payload.waiting_for_customer:
+                sla.pause(request, now)
+            elif request.sla_paused_at is not None:
+                sla.resume(request, now)
         else:
             if previous == RequestStatus.AGUARDANDO:
                 sla.resume(request, now)
@@ -182,7 +187,7 @@ class RequestService:
             action = HistoryAction.CONCLUSAO
         elif payload.status == RequestStatus.CANCELADA:
             action = HistoryAction.CANCELAMENTO
-        self.history.log(request.id, user.id, action, previous_value=previous.value, new_value=payload.status.value)
+        self.history.log(request.id, user.id, action, previous_value=previous.value, new_value=(payload.status.value + (" — " + payload.reason.strip() if payload.reason else ""))[:500])
         return request
 
     def change_priority(self, request_id: int, payload: RequestPriorityUpdate, user: User) -> Request:
@@ -197,9 +202,12 @@ class RequestService:
         if link and payload.priority.value == 'NAO_CLASSIFICADA':
             raise ConflictError('Selecione uma criticidade válida')
         request.priority = payload.priority
+        old_response, old_resolution = request.sla_response_due_at, request.sla_resolution_due_at
         if link and service_code(request.description) == "NX.002":
             SlaService(self.db).apply(request)
         request = self.repo.update(request)
+        if (old_response, old_resolution) != (request.sla_response_due_at, request.sla_resolution_due_at):
+            self.history.log(request.id, user.id, HistoryAction.EDICAO_DADOS, previous_value=f"SLA: resposta {old_response}; resolução {old_resolution}", new_value=f"SLA: resposta {request.sla_response_due_at}; resolução {request.sla_resolution_due_at}")
         self.history.log(
             request.id,
             user.id,

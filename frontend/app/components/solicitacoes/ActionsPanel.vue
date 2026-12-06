@@ -9,20 +9,20 @@ const emit = defineEmits<{
   'change-priority': [priority: RequestPriority, reason?: string]
   'change-assignee': [assigneeId: number | null]
   'change-team': [teamId:number|null]
-  'change-status-with-reason':[status:RequestStatus,reason:string]
+  'change-status-with-reason':[status:RequestStatus,reason:string,waitingForCustomer:boolean]
 }>()
 
 const { isAnalystOrAdmin } = useAuth()
-const reason=ref('')
+const reason=ref(''), waitingForCustomer=ref(false)
 const priorityReason=ref(''), pendingPriority=ref<RequestPriority|null>(null)
 function selectPriority(value:RequestPriority){if(value===props.request.priority)return;if(props.request.nexotiva){pendingPriority.value=value;priorityReason.value=''}else emit('change-priority',value)}
 function confirmPriority(){if(!pendingPriority.value||!priorityReason.value.trim())return;emit('change-priority',pendingPriority.value,priorityReason.value.trim());pendingPriority.value=null}
 const transitions:Record<RequestStatus,RequestStatus[]>={ABERTA:['EM_ANDAMENTO','AGUARDANDO','CANCELADA'],EM_ANDAMENTO:['AGUARDANDO','CONCLUIDA','CANCELADA','ABERTA'],AGUARDANDO:['EM_ANDAMENTO','CANCELADA','ABERTA'],CONCLUIDA:['ABERTA'],CANCELADA:['ABERTA']}
 const statusItems=computed(()=>[props.request.status,...transitions[props.request.status]].map(value=>({value,title:STATUS_LABELS[value]})))
 const selectedStatus=ref<RequestStatus>(props.request.status)
-watch(()=>props.request.status,value=>{selectedStatus.value=value;reason.value=''})
+watch(()=>props.request.status,value=>{selectedStatus.value=value;reason.value='';waitingForCustomer.value=false})
 function status(value:RequestStatus){selectedStatus.value=value;if(['AGUARDANDO','CANCELADA'].includes(value))return;emit('change-status',value)}
-function confirmReason(){if(!reason.value.trim())return;emit('change-status-with-reason',selectedStatus.value,reason.value.trim())}
+function confirmReason(){if(!reason.value.trim())return;emit('change-status-with-reason',selectedStatus.value,reason.value.trim(),selectedStatus.value==='AGUARDANDO'&&waitingForCustomer.value)}
 const filteredUsers=computed(()=>props.request.team?.id?props.assignableUsers.filter(u=>props.teams?.find(t=>t.id===props.request.team?.id)?.member_ids.includes(u.id)):props.assignableUsers)
 
 </script>
@@ -35,7 +35,7 @@ const filteredUsers=computed(()=>props.request.team?.id?props.assignableUsers.fi
     </div>
 
     <VSelect label="Status" :items="statusItems" :model-value="selectedStatus" :disabled="!isAnalystOrAdmin" class="mb-2" @update:model-value="status($event as RequestStatus)"/>
-    <div v-if="selectedStatus!==request.status&&['AGUARDANDO','CANCELADA'].includes(selectedStatus)" class="reason-box"><VTextarea v-model="reason" :label="selectedStatus==='AGUARDANDO'?'Motivo da espera':'Motivo do cancelamento'" rows="2" maxlength="500" hide-details/><VBtn color="primary" variant="flat" size="small" :disabled="!reason.trim()" @click="confirmReason">Confirmar alteração</VBtn></div>
+    <div v-if="selectedStatus!==request.status&&['AGUARDANDO','CANCELADA'].includes(selectedStatus)" class="reason-box"><VTextarea v-model="reason" :label="selectedStatus==='AGUARDANDO'?'Motivo da espera':'Motivo do cancelamento'" rows="2" maxlength="200" hide-details/><VCheckbox v-if="selectedStatus==='AGUARDANDO'" v-model="waitingForCustomer" label="Pendência efetiva do cliente (pausar resolução)" hide-details/><VBtn color="primary" variant="flat" size="small" :disabled="!reason.trim()" @click="confirmReason">Confirmar alteração</VBtn></div>
 
     <VSelect label="Criticidade" :items="Object.entries(PRIORITY_LABELS).filter(([value])=>value!=='NAO_CLASSIFICADA'||value===request.priority).map(([value,title])=>({value,title}))" :model-value="request.priority" :disabled="!isAnalystOrAdmin" class="mb-4" @update:model-value="selectPriority($event as RequestPriority)"/>
     <div v-if="pendingPriority" class="reason-box"><VTextarea v-model="priorityReason" label="Justificativa da criticidade" maxlength="500" rows="2"/><VBtn :disabled="!priorityReason.trim()" @click="confirmPriority">Confirmar criticidade</VBtn></div>

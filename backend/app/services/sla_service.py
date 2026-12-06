@@ -11,7 +11,7 @@ from app.models.service_desk import SlaPolicy
 from app.services.nexotiva_catalog import service_code
 
 
-def add_business_minutes(start: datetime, minutes: int, policy: SlaPolicy) -> datetime:
+def add_business_minutes(start: datetime, minutes: float, policy: SlaPolicy) -> datetime:
     """Add minutes inside the policy's local work window and return a UTC deadline."""
     local_timezone = ZoneInfo(policy.timezone or "America/Campo_Grande")
     current = as_utc(start).astimezone(local_timezone)
@@ -90,7 +90,13 @@ class SlaService:
         now = utc(now) or datetime.now(timezone.utc)
         due = utc(request.sla_resolution_due_at)
         completed_at = utc(request.completed_at)
-        if request.status.value in ("CONCLUIDA", "CANCELADA"):
+        if request.status.value == "CANCELADA":
+            return "NO_POLICY"
+        if request.status.value == "CONCLUIDA":
+            response_due = utc(request.sla_response_due_at)
+            first_response = utc(request.first_response_at)
+            if response_due and (not first_response or first_response > response_due):
+                return "BREACHED"
             return "MET" if not due or (completed_at and completed_at <= due) else "BREACHED"
         if not due:
             return "NO_POLICY"
