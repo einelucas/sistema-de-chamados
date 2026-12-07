@@ -81,7 +81,7 @@ async function handlePriorityChange(priority: RequestPriority, reason?:string) {
   busy.value=true;generation++
   try {
     request.value = await changePriority(request.value.id, priority, request.value.version, reason)
-    toast.success('Prioridade atualizada.')
+    toast.success('Criticidade atualizada.')
   } catch (error) {
     toast.error(extractErrorMessage(error))
     await load(true)
@@ -174,7 +174,7 @@ async function confirmDelete() {
               <p class="description">{{ request.description }}</p>
             </div>
 
-            <div class="meta-grid"><div v-if="request.nexotiva" class="meta-item"><div><span class="meta-label">Empresa / módulo</span><p>{{request.nexotiva.company_name}} · {{request.nexotiva.module_name}}</p><span>{{request.nexotiva.user_email}}</span></div></div>
+            <div class="meta-grid"><div v-if="request.nexotiva" class="meta-item"><div><span class="meta-label">Empresa / módulo</span><p>{{request.nexotiva.company_name}} · {{request.nexotiva.module_name}}</p><span>{{request.nexotiva.user_email}}</span></div></div><div v-if="request.application_name" class="meta-item"><div><span class="meta-label">Aplicação relacionada</span><p>{{request.application_name}}</p></div></div>
               <div class="meta-item">
                 <span class="meta-icon"><UiIcon name="user" :size="17" /></span>
                 <div><span class="meta-label">Solicitante</span><p>{{ request.nexotiva?.user_name || request.requester.name }}</p></div>
@@ -222,6 +222,7 @@ async function confirmDelete() {
             :request="request"
             :assignable-users="assignableUsers"
             :teams="teams"
+            :busy="busy"
             @change-status="handleStatusChange"
             @change-status-with-reason="handleStatusChange"
             @change-priority="handlePriorityChange"

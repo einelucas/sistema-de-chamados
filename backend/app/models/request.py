@@ -78,6 +78,11 @@ class Request(Base):
         return SERVICES.get(self.service_code)
 
     @property
+    def application_name(self) -> str | None:
+        from app.services.nexotiva_catalog import application_name
+        return application_name(self.description) if self.nexotiva else None
+
+    @property
     def operational_impact(self) -> str | None:
         from app.services.nexotiva_catalog import operational_impact
         return (self.nexotiva.operational_impact or operational_impact(self.description)) if self.nexotiva else None

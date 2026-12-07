@@ -3,7 +3,7 @@ import { PRIORITY_LABELS, STATUS_LABELS } from '~/types/request'
 import type { RequestItem, RequestPriority, RequestStatus } from '~/types/request'
 import type { User } from '~/types/user'
 
-const props = defineProps<{ request: RequestItem; assignableUsers: User[]; teams?:{id:number;name:string;member_ids:number[]}[] }>()
+const props = defineProps<{ request: RequestItem; assignableUsers: User[]; teams?:{id:number;name:string;member_ids:number[]}[]; busy?: boolean }>()
 const emit = defineEmits<{
   'change-status': [status: RequestStatus]
   'change-priority': [priority: RequestPriority, reason?: string]
@@ -16,8 +16,11 @@ const emit = defineEmits<{
 const { isAnalystOrAdmin } = useAuth()
 const reason=ref(''), waitingForCustomer=ref(false)
 const priorityReason=ref(''), pendingPriority=ref<RequestPriority|null>(null)
-function selectPriority(value:RequestPriority){if(value===props.request.priority)return;if(props.request.nexotiva){pendingPriority.value=value;priorityReason.value=''}else emit('change-priority',value)}
-function confirmPriority(){if(!pendingPriority.value||!priorityReason.value.trim())return;emit('change-priority',pendingPriority.value,priorityReason.value.trim());pendingPriority.value=null}
+function cancelPriority(){pendingPriority.value=null;priorityReason.value=''}
+watch(()=>props.request.priority,value=>{if(value===pendingPriority.value)cancelPriority()})
+watch(()=>props.request.id,cancelPriority)
+function selectPriority(value:RequestPriority){if(props.busy||!isAnalystOrAdmin.value)return;if(value===props.request.priority){cancelPriority();return}if(props.request.nexotiva){pendingPriority.value=value;priorityReason.value=''}else emit('change-priority',value)}
+function confirmPriority(){if(props.busy||!pendingPriority.value||!priorityReason.value.trim())return;emit('change-priority',pendingPriority.value,priorityReason.value.trim())}
 const transitions:Record<RequestStatus,RequestStatus[]>={ABERTA:['EM_ANDAMENTO','AGUARDANDO','CANCELADA'],EM_ANDAMENTO:['AGUARDANDO','CONCLUIDA','CANCELADA','ABERTA'],AGUARDANDO:['EM_ANDAMENTO','CANCELADA','ABERTA'],CONCLUIDA:['ABERTA'],CANCELADA:['ABERTA']}
 const statusItems=computed(()=>[props.request.status,...transitions[props.request.status]].map(value=>({value,title:STATUS_LABELS[value]})))
 const selectedStatus=ref<RequestStatus>(props.request.status)
@@ -42,8 +45,8 @@ const filteredUsers=computed(()=>props.request.team?.id?props.assignableUsers.fi
     <VSelect label="Status" :items="statusItems" :model-value="selectedStatus" :disabled="!isAnalystOrAdmin" class="mb-2" @update:model-value="status($event as RequestStatus)"/>
     <div v-if="selectedStatus!==request.status&&requiresReason(selectedStatus)" class="reason-box"><VTextarea v-model="reason" :label="selectedStatus==='AGUARDANDO'?'Motivo da espera':selectedStatus==='CONCLUIDA'?'Resolução (mensagem pública ao cliente)':'Motivo do cancelamento'" rows="2" :maxlength="selectedStatus==='AGUARDANDO'?200:500" hide-details/><VCheckbox v-if="selectedStatus==='AGUARDANDO'" v-model="waitingForCustomer" label="Pendência efetiva do cliente (pausar resolução)" hide-details/><VBtn color="primary" variant="flat" size="small" :disabled="!reason.trim()" @click="confirmReason">Confirmar alteração</VBtn></div>
 
-    <VSelect label="Criticidade" :items="Object.entries(PRIORITY_LABELS).filter(([value])=>value!=='NAO_CLASSIFICADA'||value===request.priority).map(([value,title])=>({value,title}))" :model-value="request.priority" :disabled="!isAnalystOrAdmin" class="mb-4" @update:model-value="selectPriority($event as RequestPriority)"/>
-    <div v-if="pendingPriority" class="reason-box"><VTextarea v-model="priorityReason" label="Justificativa da criticidade" maxlength="500" rows="2"/><VBtn :disabled="!priorityReason.trim()" @click="confirmPriority">Confirmar criticidade</VBtn></div>
+    <VSelect label="Criticidade" :items="Object.entries(PRIORITY_LABELS).filter(([value])=>value!=='NAO_CLASSIFICADA'||value===request.priority).map(([value,title])=>({value,title}))" :model-value="pendingPriority??request.priority" :disabled="!isAnalystOrAdmin||busy" :hint="request.nexotiva?'Selecione a criticidade e confirme com uma justificativa.':undefined" persistent-hint class="mb-4" @update:model-value="selectPriority($event as RequestPriority)"/>
+    <div v-if="pendingPriority" class="reason-box"><strong>Classificar como {{PRIORITY_LABELS[pendingPriority]}}</strong><VTextarea v-model="priorityReason" label="Justificativa da criticidade *" maxlength="500" counter rows="2" :disabled="busy"/><div class="d-flex flex-wrap justify-end ga-2"><VBtn type="button" variant="text" :disabled="busy" @click="cancelPriority">Cancelar</VBtn><VBtn type="button" color="primary" variant="flat" :loading="busy" :disabled="busy||!priorityReason.trim()" @click="confirmPriority">Confirmar criticidade</VBtn></div></div>
 
     <div v-if="canAdjustResolution" class="reason-box"><strong>Ajustar prazo de resolução</strong><VTextField v-model.number="resolutionMinutes" type="number" min="1" max="525600" label="Novo total de minutos úteis desde a abertura"/><VTextarea v-model="resolutionReason" label="Justificativa pública ao cliente" rows="2" maxlength="350"/><VBtn :disabled="!resolutionMinutes||resolutionReason.trim().length<3" color="primary" variant="flat" @click="adjustResolution">Atualizar prazo</VBtn></div>
     <VAutocomplete v-if="teams?.length" label="Equipe" :items="[{title:'Sem equipe',value:0},...teams.map(t=>({title:t.name,value:t.id}))]" :model-value="request.team?.id??0" :disabled="!isAnalystOrAdmin" class="mb-4" @update:model-value="emit('change-team',$event||null)"/>

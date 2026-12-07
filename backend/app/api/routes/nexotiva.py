@@ -63,6 +63,7 @@ def serialize(row):
     r, link = row
     return {"id": r.id, "title": r.title, "description": r.description, "status": r.status.value,
             "priority": r.priority.value, "category": r.category.value, "module_name": link.module_name,
+            "application_name": r.application_name,
             "service_code": link.service_code or service_code(r.description), "service_name": SERVICES.get(link.service_code or service_code(r.description)),
             "operational_impact": link.operational_impact or operational_impact(r.description), "assignee_name": r.assignee.name if r.assignee else None,
             "sla_state": SlaService.state(r), "sla_response_state": SlaService.response_state(r), "sla_resolution_state": SlaService.resolution_state(r), "sla_paused": r.sla_paused_at is not None, "completed_at": r.completed_at, "created_at": r.created_at, "updated_at": r.updated_at, "due_at": r.sla_resolution_due_at, "sla_response_due_at": r.sla_response_due_at, "sla_resolution_due_at": r.sla_resolution_due_at, "first_response_at": r.first_response_at}

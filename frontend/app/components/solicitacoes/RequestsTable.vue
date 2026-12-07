@@ -28,7 +28,7 @@ defineProps<{ items: RequestListItem[] }>()
             <span>#{{ item.id }}<template v-if="item.service_code"> · {{ item.service_code }} {{ item.service_name }}</template></span>
             <strong>{{ item.title }}</strong>
           </td>
-          <td><template v-if="item.nexotiva"><strong>{{item.nexotiva.company_name}}</strong><div>{{item.nexotiva.module_name}}</div></template><span v-else>Interno</span></td>
+          <td><template v-if="item.nexotiva"><strong>{{item.nexotiva.company_name}}</strong><div>{{item.nexotiva.module_name}}</div><div v-if="item.application_name" class="application-label">{{item.application_name}}</div></template><span v-else>Interno</span></td>
           <td><span class="category-pill">{{ CATEGORY_LABELS[item.category] }}</span></td>
           <td><UiPriorityBadge :priority="item.priority" /></td>
           <td><UiStatusBadge :status="item.status" /></td>
@@ -73,5 +73,6 @@ defineProps<{ items: RequestListItem[] }>()
   font-size: 0.65rem;
   font-weight: 600;
 }
+.application-label{color:var(--color-text-muted);font-size:.72rem;margin-top:3px}
 .overdue { color: var(--color-danger); font-weight: 700; }
 </style>

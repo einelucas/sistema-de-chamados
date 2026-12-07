@@ -76,6 +76,7 @@ class RequestOut(BaseModel):
     service_code: str | None = None
     service_name: str | None = None
     operational_impact: str | None = None
+    application_name: str | None = None
     title: str
     description: str
     category: RequestCategory
@@ -111,6 +112,7 @@ class RequestListItem(BaseModel):
     service_code: str | None = None
     service_name: str | None = None
     operational_impact: str | None = None
+    application_name: str | None = None
     title: str
     category: RequestCategory
     priority: RequestPriority

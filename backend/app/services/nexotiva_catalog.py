@@ -29,3 +29,18 @@ def operational_impact(description: str) -> str | None:
             value = paragraph.removeprefix("Impacto na operação: ").strip().rstrip(".")
             return value if value in IMPACTS else None
     return None
+
+
+def application_name(description: str) -> str | None:
+    """Read the gateway's NX.004 application metadata, not free-form answers."""
+    if service_code(description) != "NX.004":
+        return None
+    paragraphs = description.replace("\r\n", "\n").split("\n\n", 2)
+    if len(paragraphs) < 2:
+        return None
+    prefix = "Aplicação relacionada: "
+    value = paragraphs[1]
+    if not value.startswith(prefix) or "\n" in value:
+        return None
+    name = value[len(prefix):].strip()
+    return name if 0 < len(name) <= 200 else None
