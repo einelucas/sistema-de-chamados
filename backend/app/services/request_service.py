@@ -23,6 +23,7 @@ from app.schemas.request import (
 from app.services.history_service import HistoryService
 from app.services.sla_service import SlaService, as_utc
 from app.services.nexotiva_catalog import service_code
+from app.services.support_mail import enqueue
 from app.models.service_desk import Notification, Team, TeamMember
 from sqlalchemy import select
 
@@ -158,6 +159,8 @@ class RequestService:
             raise ForbiddenError("Apenas analistas e administradores podem alterar o status")
         self._check_version(request,payload.expected_version)
         previous = request.status
+        was_waiting = request.sla_paused_at is not None
+        old_waiting_reason = request.waiting_reason
         now = datetime.now(timezone.utc)
         integrated = self.db.get(NexotivaTicket, request.id) is not None
         if payload.status == previous and previous in (RequestStatus.CONCLUIDA, RequestStatus.CANCELADA):
@@ -214,6 +217,19 @@ class RequestService:
         elif payload.status == RequestStatus.CANCELADA:
             action = HistoryAction.CANCELAMENTO
         self.history.log(request.id, user.id, action, previous_value=previous.value, new_value=(payload.status.value + (" — " + payload.reason.strip() if payload.reason else ""))[:500])
+        if integrated:
+            if previous in (RequestStatus.CONCLUIDA, RequestStatus.CANCELADA) and payload.status == RequestStatus.ABERTA:
+                enqueue(self.db, request, "reopened")
+            elif payload.status == RequestStatus.CONCLUIDA and previous != payload.status:
+                enqueue(self.db, request, "completed", payload.reason.strip())
+            elif payload.status == RequestStatus.CANCELADA and previous != payload.status:
+                enqueue(self.db, request, "cancelled", payload.reason.strip())
+            elif payload.status == RequestStatus.AGUARDANDO and payload.waiting_for_customer and (
+                previous != payload.status or not was_waiting or old_waiting_reason != request.waiting_reason
+            ):
+                enqueue(self.db, request, "waiting", payload.reason.strip())
+            elif accepted or (previous == RequestStatus.AGUARDANDO and payload.status == RequestStatus.EM_ANDAMENTO):
+                enqueue(self.db, request, "started")
         return request
 
     def change_priority(self, request_id: int, payload: RequestPriorityUpdate, user: User) -> Request:
@@ -241,6 +257,8 @@ class RequestService:
             previous_value=previous.value,
             new_value=(payload.priority.value + (' — ' + payload.reason.strip() if payload.reason else ''))[:500],
         )
+        if link and old_resolution != request.sla_resolution_due_at and request.sla_resolution_due_at:
+            enqueue(self.db, request, "deadline", previous_due=old_resolution)
         return request
 
     def change_resolution_sla(self, request_id: int, payload: RequestSlaResolutionUpdate, user: User) -> Request:
@@ -277,6 +295,8 @@ class RequestService:
         self.history.log(request.id, user.id, HistoryAction.EDICAO_DADOS,
             previous_value=f"SLA resolução: {previous}",
             new_value=f"SLA resolução: {request.sla_resolution_due_at} — {reason}"[:500])
+        if previous != request.sla_resolution_due_at:
+            enqueue(self.db, request, "deadline", reason, previous_due=previous)
         return request
 
     def change_assignee(self, request_id: int, payload: RequestAssigneeUpdate, user: User) -> Request:

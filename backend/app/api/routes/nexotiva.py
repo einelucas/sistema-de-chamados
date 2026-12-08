@@ -26,6 +26,7 @@ from app.models.request import Request
 from app.models.service_desk import Notification
 from app.models.user import User
 from app.services.sla_service import SlaService
+from app.services.support_mail import enqueue
 from app.services.nexotiva_catalog import SERVICES, service_code, operational_impact
 from app.services.attachment_service import valid_file_signature
 
@@ -162,6 +163,7 @@ def post_reply(ticket_id:int,body:ReplyInput,response:Response,company_id:UUID|L
             r.status = RequestStatus.EM_ANDAMENTO
             r.waiting_reason = None
             db.add(RequestHistory(request_id=r.id,user_id=r.requester_id,action=HistoryAction.ALTERACAO_STATUS,previous_value="AGUARDANDO",new_value="EM_ANDAMENTO"))
+        enqueue(db, r, "customer_reply")
         db.commit()
     except IntegrityError:
         db.rollback()
