@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import String,Integer,DateTime,Index
+from sqlalchemy import String,Integer,DateTime,Index,JSON
 from sqlalchemy.orm import Mapped,mapped_column
 from app.database.base import Base
 class SupportRevision(Base):
@@ -14,6 +14,7 @@ class SupportOutbox(Base):
     user_id:Mapped[str]=mapped_column(String(36))
     ticket_id:Mapped[int]=mapped_column(Integer)
     kind:Mapped[str]=mapped_column(String(30))
+    mail_payload:Mapped[dict|None]=mapped_column(JSON,nullable=True)
     created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True))
     lease_until:Mapped[datetime|None]=mapped_column(DateTime(timezone=True))
     delivered_at:Mapped[datetime|None]=mapped_column(DateTime(timezone=True))

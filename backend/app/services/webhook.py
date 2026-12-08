@@ -21,8 +21,10 @@ def deliver_pending(limit=2):
         rows=db.scalars(select(SupportOutbox).where(SupportOutbox.delivered_at.is_(None),SupportOutbox.dead_lettered_at.is_(None),or_(SupportOutbox.next_attempt_at.is_(None),SupportOutbox.next_attempt_at<=now),or_(SupportOutbox.lease_until.is_(None),SupportOutbox.lease_until<now)).order_by(SupportOutbox.created_at,SupportOutbox.id).limit(limit).with_for_update(skip_locked=True)).all()
         payloads=[]
         for row in rows:
-            row.lease_until=now+timedelta(seconds=30)
-            payloads.append({"id":row.id,"company_id":row.company_id,"user_id":row.user_id,"ticket_id":row.ticket_id,"kind":row.kind})
+            row.lease_until=now+timedelta(seconds=60 + 20*limit)
+            payload={"id":row.id,"company_id":row.company_id,"user_id":row.user_id,"ticket_id":row.ticket_id,"kind":row.kind}
+            if row.kind=="mail":payload["mail"]=row.mail_payload
+            payloads.append(payload)
         db.commit()
     if not payloads:return
     with httpx.Client(timeout=1.5,follow_redirects=False) as client:
@@ -32,7 +34,7 @@ def deliver_pending(limit=2):
             signature=hmac.new(settings.NEXOTIVA_WEBHOOK_SECRET.encode(),timestamp.encode()+b"."+data,hashlib.sha256).hexdigest()
             response=None; error_message=""
             try:
-                response=client.post(settings.NEXOTIVA_WEBHOOK_URL,content=data,headers={"Content-Type":"application/json","X-Nexotiva-Timestamp":timestamp,"X-Nexotiva-Signature":signature})
+                response=client.post(settings.NEXOTIVA_WEBHOOK_URL,content=data,timeout=20.0 if payload["kind"]=="mail" else 1.5,headers={"Content-Type":"application/json","X-Nexotiva-Timestamp":timestamp,"X-Nexotiva-Signature":signature})
             except httpx.RequestError as exc:
                 error_message=str(exc)
             if response is not None and 200 <= response.status_code < 300:
