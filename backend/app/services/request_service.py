@@ -175,6 +175,18 @@ class RequestService:
             raise AppError(
                 f"Transicao de status invalida: nao e possivel ir de {previous.value} para {payload.status.value}."
             )
+        # Acceptance is a public first response, not merely an internal status change.
+        accepted = integrated and payload.status == RequestStatus.EM_ANDAMENTO and (
+            previous == RequestStatus.ABERTA or (previous == RequestStatus.EM_ANDAMENTO and request.first_response_at is None)
+        )
+        refused = integrated and previous == RequestStatus.ABERTA and payload.status == RequestStatus.CANCELADA
+        if accepted or refused:
+            message = (
+                "Chamado aceito pela equipe Nexotiva. Seu atendimento está em andamento."
+                if accepted else "Chamado recusado pela equipe Nexotiva. Justificativa: " + payload.reason.strip()
+            )
+            self.db.add(Comment(request_id=request.id, author_id=user.id, content=message, public_reply=True))
+            request.first_response_at = request.first_response_at or now
         request.status = payload.status
         if payload.status == RequestStatus.CONCLUIDA:
             request.completed_at = now
@@ -197,7 +209,7 @@ class RequestService:
             if previous == RequestStatus.AGUARDANDO:
                 sla.resume(request, now)
             request.waiting_reason = None
-        request.cancellation_reason = payload.reason if payload.status == RequestStatus.CANCELADA else None
+        request.cancellation_reason = payload.reason.strip() if payload.status == RequestStatus.CANCELADA and payload.reason else None
         request = self.repo.update(request)
         action = HistoryAction.ALTERACAO_STATUS
         if payload.status == RequestStatus.CONCLUIDA:
@@ -216,7 +228,7 @@ class RequestService:
                 previous != payload.status or not was_waiting or old_waiting_reason != request.waiting_reason
             ):
                 enqueue(self.db, request, "waiting", payload.reason.strip())
-            elif previous in (RequestStatus.ABERTA, RequestStatus.AGUARDANDO) and payload.status == RequestStatus.EM_ANDAMENTO:
+            elif accepted or (previous == RequestStatus.AGUARDANDO and payload.status == RequestStatus.EM_ANDAMENTO):
                 enqueue(self.db, request, "started")
         return request
 

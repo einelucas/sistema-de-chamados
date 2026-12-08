@@ -21,6 +21,13 @@ def test_lifecycle_outbox(client,db_session,admin_user,monkeypatch):
     res=client.post(base,json=body,headers=auth)
     assert res.status_code==201,res.text
     tid=res.json()["id"]
+    openings=db_session.scalars(select(SupportOutbox).where(SupportOutbox.kind=="opening")).all()
+    assert len(openings)==1 and openings[0].ticket_id==tid
+    assert openings[0].mail_payload["title"]=="Melhoria"
+    # HTTP response loss: repeating the client ID returns the existing ticket and event.
+    assert client.post(base,json=body,headers=auth).json()["id"]==tid
+    assert len(db_session.scalars(select(SupportOutbox).where(SupportOutbox.kind=="opening")).all())==1
+    assert client.post(base+"/outbox/process").status_code==401
     url=f"/api/v1/requests/{tid}"
     def status(value,**kw):
         res=client.patch(url+"/status",json={"status":value,**kw},headers=admin)

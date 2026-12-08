@@ -13,8 +13,6 @@ def iso(value):
 
 
 def enqueue(db, request, kind, detail="", previous_due=None):
-    if not settings.NEXOTIVA_WEBHOOK_URL:
-        return
     link = db.get(NexotivaTicket, request.id)
     if not link:
         return
@@ -27,4 +25,15 @@ def enqueue(db, request, kind, detail="", previous_due=None):
     }
     db.add(SupportOutbox(id=str(uuid4()), company_id=link.company_id, user_id=link.user_id,
                          ticket_id=request.id, kind="mail", mail_payload=payload,
+                         created_at=datetime.now(timezone.utc)))
+
+def enqueue_opening(db, request, link):
+    # Both the ticket and its opening event are committed by create_ticket.
+    payload = {
+        "title": request.title, "company_name": link.company_name, "module_name": link.module_name,
+        "service_code": request.service_code or "", "service_name": request.service_name or "",
+        "created_at": iso(request.created_at), "sla_response_due_at": iso(request.sla_response_due_at),
+    }
+    db.add(SupportOutbox(id=str(uuid4()), company_id=link.company_id, user_id=link.user_id,
+                         ticket_id=request.id, kind="opening", mail_payload=payload,
                          created_at=datetime.now(timezone.utc)))

@@ -68,7 +68,7 @@ async def request_metadata(request:Request,call_next):
     if settings.is_production: response.headers["Strict-Transport-Security"]="max-age=31536000; includeSubDomains"
     if not response.headers.get("content-type","").startswith("text/event-stream"):
         response.headers["Cache-Control"]="no-store"
-    if webhook.configured() and response.status_code<300 and (request.method in ("POST","PUT","PATCH","DELETE") or request.url.path.endswith("/sync/version")):
+    if webhook.configured() and not request.url.path.endswith("/outbox/process") and response.status_code<300 and (request.method in ("POST","PUT","PATCH","DELETE") or request.url.path.endswith("/sync/version")):
         try:await run_in_threadpool(webhook.deliver_pending)
         except Exception:logger.warning("Entrega de webhook adiada; outbox preservada")
     logger.info("route=%s method=%s status=%d ms=%.1f",getattr(request.scope.get("route"),"path","unknown"),request.method,response.status_code,(perf_counter()-start)*1000)

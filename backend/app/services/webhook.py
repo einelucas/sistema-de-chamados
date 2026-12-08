@@ -23,7 +23,7 @@ def deliver_pending(limit=2):
         for row in rows:
             row.lease_until=now+timedelta(seconds=60 + 20*limit)
             payload={"id":row.id,"company_id":row.company_id,"user_id":row.user_id,"ticket_id":row.ticket_id,"kind":row.kind}
-            if row.kind=="mail":payload["mail"]=row.mail_payload
+            if row.kind in ("mail", "opening"):payload[row.kind]=row.mail_payload
             payloads.append(payload)
         db.commit()
     if not payloads:return
@@ -34,7 +34,7 @@ def deliver_pending(limit=2):
             signature=hmac.new(settings.NEXOTIVA_WEBHOOK_SECRET.encode(),timestamp.encode()+b"."+data,hashlib.sha256).hexdigest()
             response=None; error_message=""
             try:
-                response=client.post(settings.NEXOTIVA_WEBHOOK_URL,content=data,timeout=20.0 if payload["kind"]=="mail" else 1.5,headers={"Content-Type":"application/json","X-Nexotiva-Timestamp":timestamp,"X-Nexotiva-Signature":signature})
+                response=client.post(settings.NEXOTIVA_WEBHOOK_URL,content=data,timeout=20.0 if payload["kind"] in ("mail", "opening") else 1.5,headers={"Content-Type":"application/json","X-Nexotiva-Timestamp":timestamp,"X-Nexotiva-Signature":signature})
             except httpx.RequestError as exc:
                 error_message=str(exc)
             if response is not None and 200 <= response.status_code < 300:

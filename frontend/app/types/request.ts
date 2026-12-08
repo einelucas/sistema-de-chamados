@@ -12,6 +12,7 @@ export interface RequestItem {
   service_code?: string | null
   service_name?: string | null
   operational_impact?: string | null
+  application_name?: string | null
   title: string
   description: string
   category: RequestCategory
